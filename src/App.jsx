@@ -32,6 +32,17 @@ const INITIAL_DOCTORS = [
   { id: null, name: "تسنيم", sharePercent: 40 },
 ];
 
+const DOCTOR_PALETTE = [
+  "#0f766e",
+  "#0284c7",
+  "#4f46e5",
+  "#d97706",
+  "#059669",
+  "#dc2626",
+  "#7c3aed",
+  "#0891b2",
+];
+
 const ADMIN_PIN_STORAGE_KEY = "clinic_admin_pin_v1";
 const RENT_STORAGE_KEY = "clinic_monthly_rent_v1";
 const LAB_FEES_STORAGE_KEY = "clinic_doctor_lab_fees_v2";
@@ -245,6 +256,14 @@ function computeDoctorShareValue({ cash, regularCard, publicEntities, shareRate 
   return regularShare + publicShare;
 }
 
+function computeRowTotalRevenue(row) {
+  return (
+    (Number(row.cash_amount) || 0) +
+    (Number(row.card_amount) || 0) +
+    (Number(row.unit_amount) || 0)
+  );
+}
+
 function HamburgerIcon() {
   return (
     <svg
@@ -262,6 +281,312 @@ function HamburgerIcon() {
       <line x1="3" y1="12" x2="21" y2="12" />
       <line x1="3" y1="18" x2="21" y2="18" />
     </svg>
+  );
+}
+
+function AnnualChartView({
+  year,
+  doctorsComparison,
+  monthlySeries,
+  selectedDoctorKey,
+  onSelectDoctorKey,
+  allDoctorsKey,
+}) {
+  const maxDoctorVal = Math.max(
+    1,
+    ...doctorsComparison.map((d) => Number(d.total) || 0)
+  );
+  const maxMonthVal = Math.max(
+    1,
+    ...monthlySeries.map((m) => Number(m.value) || 0)
+  );
+
+  const totalYearRevenues = doctorsComparison.reduce(
+    (sum, d) => sum + (Number(d.total) || 0),
+    0
+  );
+
+  const svgWidth = 720;
+  const svgHeight = 250;
+  const padLeft = 56;
+  const padRight = 20;
+  const padTop = 24;
+  const padBottom = 38;
+  const plotW = svgWidth - padLeft - padRight;
+  const plotH = svgHeight - padTop - padBottom;
+
+  const points = monthlySeries.map((item, idx) => {
+    const x =
+      monthlySeries.length > 1
+        ? padLeft + (idx / (monthlySeries.length - 1)) * plotW
+        : padLeft + plotW / 2;
+    const ratio = (Number(item.value) || 0) / maxMonthVal;
+    const y = padTop + plotH - ratio * plotH;
+    return { ...item, x, y };
+  });
+
+  const linePath = points
+    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(" ");
+
+  const areaPath =
+    points.length > 0
+      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(
+          padTop + plotH
+        ).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`
+      : "";
+
+  const activeLabel =
+    selectedDoctorKey === allDoctorsKey
+      ? "جميع الأطباء"
+      : doctorsComparison.find((d) => d.key === selectedDoctorKey)?.name ||
+        "طبيب";
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-slate-800">
+                مقارنة إيرادات الأطباء (سنة {year})
+              </h3>
+              <p className="text-xs text-slate-500">
+                مقارنة إجمالي إيراد كل طبيب خلال السنة ونسبة مساهمته
+              </p>
+            </div>
+            <span className="text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-1 rounded-lg">
+              الإجمالي: {formatNumber(totalYearRevenues)}
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {doctorsComparison.length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-8">
+                لا توجد إيرادات مسجلة في هذه السنة بعد.
+              </p>
+            ) : (
+              doctorsComparison.map((doc, idx) => {
+                const pct = Math.round(((Number(doc.total) || 0) / maxDoctorVal) * 100);
+                const shareOfAll =
+                  totalYearRevenues > 0
+                    ? (((Number(doc.total) || 0) / totalYearRevenues) * 100).toFixed(1)
+                    : "0.0";
+                const color = DOCTOR_PALETTE[idx % DOCTOR_PALETTE.length];
+
+                return (
+                  <div key={doc.key} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-800">
+                        {doc.name}
+                      </span>
+                      <span className="text-slate-600 font-semibold">
+                        {formatNumber(doc.total)}{" "}
+                        <span className="text-[11px] text-slate-400">
+                          ({shareOfAll}%)
+                        </span>
+                      </span>
+                    </div>
+                    <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden border border-slate-200/70">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${Math.max(pct, doc.total > 0 ? 3 : 0)}%`,
+                          backgroundColor: color,
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-slate-800">
+                الرسم البياني على مدار السنة ({year})
+              </h3>
+              <p className="text-xs text-slate-500">
+                تطور الإيرادات من الشهر 1 إلى الشهر 12 — {activeLabel}
+              </p>
+            </div>
+
+            <select
+              value={selectedDoctorKey}
+              onChange={(e) => onSelectDoctorKey(e.target.value)}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold bg-white text-slate-800"
+            >
+              <option value={allDoctorsKey}>جميع الأطباء</option>
+              {doctorsComparison.map((doc) => (
+                <option key={doc.key} value={doc.key}>
+                  {doc.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="w-full overflow-x-auto">
+            <svg
+              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+              className="w-full min-w-[460px] h-60 select-none"
+              role="img"
+              aria-label="رسم بياني سنوي للإيرادات"
+            >
+              <defs>
+                <linearGradient id="annualAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#0f766e" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#0f766e" stopOpacity="0.02" />
+                </linearGradient>
+              </defs>
+
+              {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
+                const y = padTop + plotH - tick * plotH;
+                const val = Math.round(maxMonthVal * tick);
+                return (
+                  <g key={tick}>
+                    <line
+                      x1={padLeft}
+                      y1={y}
+                      x2={svgWidth - padRight}
+                      y2={y}
+                      stroke="#e2e8f0"
+                      strokeDasharray="4 4"
+                    />
+                    <text
+                      x={padLeft - 8}
+                      y={y + 4}
+                      textAnchor="end"
+                      className="fill-slate-400 text-[10px]"
+                    >
+                      {formatNumber(val)}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {areaPath && <path d={areaPath} fill="url(#annualAreaGrad)" />}
+              {linePath && (
+                <path
+                  d={linePath}
+                  fill="none"
+                  stroke="#0f766e"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+
+              {points.map((pt) => (
+                <g key={pt.monthNum}>
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r="4.2"
+                    fill="#ffffff"
+                    stroke="#0f766e"
+                    strokeWidth="2.4"
+                  />
+                  {pt.value > 0 && (
+                    <text
+                      x={pt.x}
+                      y={Math.max(14, pt.y - 8)}
+                      textAnchor="middle"
+                      className="fill-slate-700 text-[9px] font-bold"
+                    >
+                      {formatNumber(pt.value)}
+                    </text>
+                  )}
+                  <text
+                    x={pt.x}
+                    y={svgHeight - 12}
+                    textAnchor="middle"
+                    className="fill-slate-600 text-[11px] font-semibold"
+                  >
+                    {pt.monthNum}
+                  </text>
+                </g>
+              ))}
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+        <div className="mb-4">
+          <h3 className="text-base font-bold text-slate-800">
+            إيراد كل طبيب على مدار السنة ({year}) — الأشهر 1 إلى 12
+          </h3>
+          <p className="text-xs text-slate-500">
+            تفصيل إيرادات كل طبيب في كل شهر مع الإجمالي السنوي لكل طبيب
+          </p>
+        </div>
+
+        <table className="w-full text-right text-xs border-collapse min-w-[820px]">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+              <th className="py-2.5 px-3 font-bold">الطبيب</th>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
+                <th key={m} className="py-2.5 px-2 text-center font-bold">
+                  {m}
+                </th>
+              ))}
+              <th className="py-2.5 px-3 text-center font-bold text-teal-800">
+                إجمالي السنة
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {doctorsComparison.length === 0 ? (
+              <tr>
+                <td colSpan={14} className="text-center py-6 text-slate-400">
+                  لا توجد بيانات سنوية متاحة حالياً.
+                </td>
+              </tr>
+            ) : (
+              doctorsComparison.map((doc) => (
+                <tr
+                  key={doc.key}
+                  className="border-b border-slate-100 hover:bg-slate-50"
+                >
+                  <td className="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">
+                    {doc.name}
+                  </td>
+                  {doc.months.map((val, i) => (
+                    <td
+                      key={i}
+                      className="py-2.5 px-2 text-center text-slate-700"
+                    >
+                      {formatNumber(val)}
+                    </td>
+                  ))}
+                  <td className="py-2.5 px-3 text-center font-bold text-teal-800 bg-teal-50/40">
+                    {formatNumber(doc.total)}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+          {doctorsComparison.length > 0 && (
+            <tfoot>
+              <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
+                <td className="py-2.5 px-3">إجمالي كل شهر</td>
+                {monthlySeries.map((m) => (
+                  <td key={m.monthNum} className="py-2.5 px-2 text-center">
+                    {formatNumber(m.allDoctorsValue)}
+                  </td>
+                ))}
+                <td className="py-2.5 px-3 text-center text-emerald-700">
+                  {formatNumber(totalYearRevenues)}
+                </td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -337,16 +662,19 @@ export default function App() {
     ? selectedAdminMonth
     : accountingDate.slice(0, 7);
   const displayMonthOnly = formatMonthOnly(activeMonthPrefix);
+  const activeYear = String(activeMonthPrefix || "").split("-")[0] || "2026";
 
   const showLastThreeDaysLabReminder =
     isAdmin && isLastThreeDaysOfMonth(getClinicAccountingDate());
 
   const [revenues, setRevenues] = useState([]);
+  const [yearRevenues, setYearRevenues] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [nurseWithdrawals, setNurseWithdrawals] = useState([]);
   const [loading, setLoading] = useState(false);
 
   const [selectedDoctorReport, setSelectedDoctorReport] = useState("");
+  const [chartDoctorFilter, setChartDoctorFilter] = useState("__ALL__");
 
   const [editingRevenueId, setEditingRevenueId] = useState(null);
   const [revForm, setRevForm] = useState(() => ({
@@ -644,6 +972,22 @@ export default function App() {
       }
 
       if (isAdmin) {
+        const yearStart = `${activeYear}-01-01`;
+        const yearEnd = `${activeYear}-12-31`;
+        const { data: yearRevData, error: yearRevErr } = await supabase
+          .from(TABLES.REVENUES)
+          .select("*")
+          .gte("accounting_date", yearStart)
+          .lte("accounting_date", yearEnd);
+
+        if (!yearRevErr && yearRevData) {
+          setYearRevenues(
+            yearRevData.filter((row) =>
+              String(row.accounting_date || "").startsWith(`${activeYear}-`)
+            )
+          );
+        }
+
         const { data: expData, error: expErr } = await supabase
           .from(TABLES.EXPENSES)
           .select("*")
@@ -1227,10 +1571,6 @@ export default function App() {
     () => revenues.reduce((acc, r) => acc + (Number(r.cash_amount) || 0), 0),
     [revenues]
   );
-  const totalPublicEntities = useMemo(
-    () => revenues.reduce((acc, r) => acc + (Number(r.unit_amount) || 0), 0),
-    [revenues]
-  );
   const totalCard = useMemo(
     () =>
       revenues.reduce(
@@ -1343,6 +1683,76 @@ export default function App() {
 
   const netClinicProfit =
     totalMonthRevenue - combinedClinicExpenses - (Number(clinicRent) || 0);
+
+  const annualAnalytics = useMemo(() => {
+    const sourceRows = yearRevenues.length > 0 ? yearRevenues : revenues;
+    const doctorMap = new Map();
+
+    for (const d of doctors) {
+      const key = normalizeArabicName(d.name);
+      if (!key) continue;
+      doctorMap.set(key, {
+        key,
+        name: cleanDoctorTitle(d.name),
+        months: Array(12).fill(0),
+        total: 0,
+      });
+    }
+
+    for (const row of sourceRows) {
+      const dateStr = String(row.accounting_date || "");
+      if (!dateStr.startsWith(`${activeYear}-`)) continue;
+      const monthIdx = Number(dateStr.split("-")[1]) - 1;
+      if (monthIdx < 0 || monthIdx > 11) continue;
+
+      const key = normalizeArabicName(row.doctor_name || "طبيب");
+      if (!key) continue;
+
+      if (!doctorMap.has(key)) {
+        doctorMap.set(key, {
+          key,
+          name: cleanDoctorTitle(row.doctor_name || "طبيب"),
+          months: Array(12).fill(0),
+          total: 0,
+        });
+      }
+
+      const amount = computeRowTotalRevenue(row);
+      const entry = doctorMap.get(key);
+      entry.months[monthIdx] += amount;
+      entry.total += amount;
+    }
+
+    const doctorsComparison = Array.from(doctorMap.values()).sort(
+      (a, b) => b.total - a.total
+    );
+
+    const activeSingleDoctor =
+      chartDoctorFilter !== "__ALL__"
+        ? doctorsComparison.find((d) => d.key === chartDoctorFilter)
+        : null;
+
+    const monthlySeries = Array.from({ length: 12 }, (_, idx) => {
+      const monthNum = idx + 1;
+      const allDoctorsValue = doctorsComparison.reduce(
+        (sum, d) => sum + (Number(d.months[idx]) || 0),
+        0
+      );
+      const value = activeSingleDoctor
+        ? Number(activeSingleDoctor.months[idx]) || 0
+        : allDoctorsValue;
+      return {
+        monthNum,
+        value,
+        allDoctorsValue,
+      };
+    });
+
+    return {
+      doctorsComparison,
+      monthlySeries,
+    };
+  }, [yearRevenues, revenues, doctors, activeYear, chartDoctorFilter]);
 
   const selectedDoctorDetails = useMemo(() => {
     const cleanDocName = cleanDoctorTitle(selectedDoctorReport || "");
@@ -1525,7 +1935,6 @@ export default function App() {
     <div dir="rtl" className="min-h-screen bg-slate-100 text-slate-800 pb-12">
       <header className="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 py-3 space-y-2.5">
-          {/* الصف الأول: الشعار والبيانات في سطور مستقلة دون كسر */}
           <div className="flex items-center gap-3">
             <img
               src="/logo.png"
@@ -1548,7 +1957,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* الصف الثاني: شريط التحكم المرتب */}
           {isAdmin ? (
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 shrink-0">
@@ -1641,6 +2049,17 @@ export default function App() {
                         className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
                       >
                         إضافة إيراد / مصروف / سحب
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setAdminTab("analytics");
+                        }}
+                        className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
+                      >
+                        إحصائيات الأطباء والسنوية
                       </button>
                     </div>
                   )}
@@ -2077,7 +2496,7 @@ export default function App() {
         )}
 
         {isAdmin && (
-          <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 w-fit shadow-sm">
+          <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 w-fit shadow-sm">
             <button
               type="button"
               onClick={() => setAdminTab("overview")}
@@ -2100,7 +2519,29 @@ export default function App() {
             >
               إضافة إيراد / مصروف / سحب ممرضة
             </button>
+            <button
+              type="button"
+              onClick={() => setAdminTab("analytics")}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+                adminTab === "analytics"
+                  ? "bg-teal-700 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              إحصائيات الأطباء والسنوية
+            </button>
           </div>
+        )}
+
+        {isAdmin && adminTab === "analytics" && (
+          <AnnualChartView
+            year={activeYear}
+            doctorsComparison={annualAnalytics.doctorsComparison}
+            monthlySeries={annualAnalytics.monthlySeries}
+            selectedDoctorKey={chartDoctorFilter}
+            onSelectDoctorKey={setChartDoctorFilter}
+            allDoctorsKey="__ALL__"
+          />
         )}
 
         {isAdmin && adminTab === "overview" && (
