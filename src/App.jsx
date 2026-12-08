@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -204,6 +204,14 @@ function getClinicAccountingDate(now = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
+function formatMonthOnly(monthPrefix = "") {
+  const parts = String(monthPrefix).split("-");
+  const rawMonth = parts.length === 2 ? parts[1] : parts[0];
+  const num = Number(rawMonth);
+  if (!num || num < 1 || num > 12) return rawMonth || "";
+  return String(num);
+}
+
 function getMonthDateRange(monthPrefix) {
   const [yearStr, monthStr] = monthPrefix.split("-");
   const year = Number(yearStr);
@@ -228,6 +236,26 @@ function formatNumber(val) {
   return Number.isInteger(num)
     ? num.toLocaleString("en-US")
     : num.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+function HamburgerIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      className="h-5 w-5"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="3" y1="12" x2="21" y2="12" />
+      <line x1="3" y1="18" x2="21" y2="18" />
+    </svg>
+  );
 }
 
 export default function App() {
@@ -258,9 +286,12 @@ export default function App() {
   const [doctors, setDoctors] = useState(() => loadDoctors());
 
   const [adminTab, setAdminTab] = useState("overview");
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
   const [isRentModalOpen, setIsRentModalOpen] = useState(false);
+
+  const menuRef = useRef(null);
 
   const [role, setRole] = useState(() => {
     const savedRole = localStorage.getItem("clinic_role") || "";
@@ -298,6 +329,7 @@ export default function App() {
   const activeMonthPrefix = isAdmin
     ? selectedAdminMonth
     : accountingDate.slice(0, 7);
+  const displayMonthOnly = formatMonthOnly(activeMonthPrefix);
 
   const showLastThreeDaysLabReminder =
     isAdmin && isLastThreeDaysOfMonth(getClinicAccountingDate());
@@ -356,6 +388,16 @@ export default function App() {
     type: "",
     text: "",
   });
+
+  useEffect(() => {
+    function handleClickOutside(e) {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setIsMenuOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     setSalaryEdits((prev) => {
@@ -695,6 +737,7 @@ export default function App() {
     setRole("");
     setPinInput("");
     setEditingRevenueId(null);
+    setIsMenuOpen(false);
     setIsPasswordModalOpen(false);
     setIsStaffModalOpen(false);
     setIsRentModalOpen(false);
@@ -1400,7 +1443,10 @@ export default function App() {
               نظام إدارة عيادة الأسنان
             </h1>
             <p className="text-xs text-slate-500">
-              اليوم المحاسبي الحالي: {getClinicAccountingDate()}
+              التاريخ المحاسبي: {getClinicAccountingDate()}
+            </p>
+            <p className="text-xs text-slate-500">
+              الشهر: {formatMonthOnly(getClinicAccountingDate().slice(0, 7))}
             </p>
           </div>
 
@@ -1465,16 +1511,20 @@ export default function App() {
             <img
               src="/logo.png"
               alt="شعار العيادة"
-              className="h-11 w-11 object-contain rounded-lg border border-slate-100"
+              className="h-16 w-16 object-contain rounded-lg border border-slate-100 shrink-0"
             />
-            <div>
-              <h1 className="text-base md:text-lg font-bold text-slate-900">
+            <div className="space-y-0.5 text-xs leading-snug">
+              <h1 className="text-sm md:text-base font-bold text-slate-900">
                 نظام إدارة عيادة الأسنان
               </h1>
-              <p className="text-xs text-slate-500">
-                {staffName} ({isAdmin ? "صلاحية الإدارة" : "صلاحية التمريض"}) •
-                التاريخ المحاسبي: <strong>{accountingDate}</strong> • الشهر:
-                <strong> {activeMonthPrefix}</strong>
+              <p className="text-slate-700 font-medium">
+                {staffName} ({isAdmin ? "صلاحية الإدارة" : "صلاحية التمريض"})
+              </p>
+              <p className="text-slate-600">
+                التاريخ المحاسبي: <strong>{accountingDate}</strong>
+              </p>
+              <p className="text-slate-600">
+                الشهر: <strong>{displayMonthOnly}</strong>
               </p>
             </div>
           </div>
@@ -1494,29 +1544,75 @@ export default function App() {
                   />
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNurseAdminMessage({ type: "", text: "" });
-                    setDoctorAdminMessage({ type: "", text: "" });
-                    setIsStaffModalOpen(true);
-                  }}
-                  className="text-xs bg-sky-50 text-sky-800 hover:bg-sky-100 border border-sky-200 px-3 py-1.5 rounded-lg font-medium"
-                >
-                  الممرضات والأطباء
-                </button>
+                <div className="relative" ref={menuRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsMenuOpen((prev) => !prev)}
+                    aria-label="قائمة الإدارة"
+                    aria-expanded={isMenuOpen}
+                    className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 px-3 py-1.5 rounded-lg font-semibold transition"
+                  >
+                    <HamburgerIcon />
+                    <span>القائمة</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRentMessage("");
-                    setRentInput(String(clinicRent));
-                    setIsRentModalOpen(true);
-                  }}
-                  className="text-xs bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-lg font-medium"
-                >
-                  تعديل إيجار العيادة
-                </button>
+                  {isMenuOpen && (
+                    <div
+                      dir="rtl"
+                      className="absolute left-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-30 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setNurseAdminMessage({ type: "", text: "" });
+                          setDoctorAdminMessage({ type: "", text: "" });
+                          setIsStaffModalOpen(true);
+                        }}
+                        className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium flex items-center justify-between"
+                      >
+                        <span>الممرضات والأطباء</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setRentMessage("");
+                          setRentInput(String(clinicRent));
+                          setIsRentModalOpen(true);
+                        }}
+                        className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium flex items-center justify-between"
+                      >
+                        <span>تعديل إيجار العيادة</span>
+                      </button>
+
+                      <div className="my-1 border-t border-slate-100" />
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setAdminTab("overview");
+                        }}
+                        className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
+                      >
+                        الملخص والتقارير والسجلات
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setAdminTab("operations");
+                        }}
+                        className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
+                      >
+                        إضافة إيراد / مصروف / سحب
+                      </button>
+                    </div>
+                  )}
+                </div>
               </>
             )}
 
@@ -1662,7 +1758,7 @@ export default function App() {
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-900">
-                تعديل إيجار العيادة ({activeMonthPrefix})
+                تعديل إيجار العيادة (الشهر {displayMonthOnly})
               </h3>
               <button
                 type="button"
@@ -1971,7 +2067,7 @@ export default function App() {
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
                 <p className="text-xs text-slate-500">
-                  إجمالي إيرادات الشهر ({activeMonthPrefix})
+                  إجمالي إيرادات الشهر ({displayMonthOnly})
                 </p>
                 <p className="text-2xl font-bold text-slate-900 mt-1">
                   {formatNumber(totalMonthRevenue)}
@@ -2036,7 +2132,7 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-base font-bold text-slate-800">
-                    ملخص وتفاصيل الطبيب لشهر ({activeMonthPrefix})
+                    ملخص وتفاصيل الطبيب لشهر ({displayMonthOnly})
                   </h2>
                   <p className="text-xs text-slate-500">
                     اختر الشهر من الأعلى ثم اختر الطبيب لإدخال المعمل (كاش/بطاقة)
@@ -2129,7 +2225,8 @@ export default function App() {
                 >
                   <h3 className="text-xs font-bold text-slate-800">
                     إدخال المعمل وحساب المرتب للطبيب (
-                    {selectedDoctorDetails.cleanDocName}) — {activeMonthPrefix}
+                    {selectedDoctorDetails.cleanDocName}) — الشهر{" "}
+                    {displayMonthOnly}
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
@@ -2217,7 +2314,7 @@ export default function App() {
                           colSpan={7}
                           className="text-center py-4 text-slate-400"
                         >
-                          لا توجد سجلات لهذا الطبيب في شهر {activeMonthPrefix}.
+                          لا توجد سجلات لهذا الطبيب في الشهر {displayMonthOnly}.
                         </td>
                       </tr>
                     ) : (
@@ -2248,7 +2345,7 @@ export default function App() {
             <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-bold text-slate-800">
-                  سجل الإيرادات الكامل ({activeMonthPrefix})
+                  سجل الإيرادات الكامل (الشهر {displayMonthOnly})
                 </h2>
                 {loading && (
                   <span className="text-xs text-slate-400">
@@ -2851,7 +2948,7 @@ export default function App() {
             <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-bold text-slate-800">
-                  سجل إيراداتي ({staffName}) — {activeMonthPrefix}
+                  سجل إيراداتي ({staffName}) — الشهر {displayMonthOnly}
                 </h2>
                 {loading && (
                   <span className="text-xs text-slate-400">
