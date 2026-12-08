@@ -264,6 +264,33 @@ function computeRowTotalRevenue(row) {
   );
 }
 
+function ClinicLogo({ sizeClass = "h-16 w-16", roundedClass = "rounded-xl" }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (imgFailed) {
+    return (
+      <div
+        className={`${sizeClass} ${roundedClass} aspect-square bg-red-50 border border-red-200 flex flex-col items-center justify-center text-red-900 shrink-0 select-none`}
+        aria-label="شعار العيادة"
+      >
+        <span className="text-sm font-extrabold leading-none">الهلال</span>
+        <span className="text-[10px] font-bold text-red-700 mt-0.5">
+          الأسنان
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src="/logo.png"
+      alt="شعار العيادة"
+      onError={() => setImgFailed(true)}
+      className={`${sizeClass} ${roundedClass} aspect-square object-contain border border-red-200 bg-white p-0.5 shrink-0`}
+    />
+  );
+}
+
 function HamburgerIcon() {
   return (
     <svg
@@ -1862,11 +1889,7 @@ export default function App() {
           className="bg-white rounded-2xl shadow-lg p-6 w-full max-w-sm space-y-4 border border-red-100"
         >
           <div className="flex flex-col items-center text-center space-y-2">
-            <img
-              src="/logo.png"
-              alt="شعار العيادة"
-              className="h-24 w-24 aspect-square object-contain rounded-2xl border border-red-200 p-1.5 bg-neutral-950 shadow-sm"
-            />
+            <ClinicLogo sizeClass="h-20 w-20" roundedClass="rounded-2xl" />
             <h1 className="text-xl font-bold text-red-950">
               نظام إدارة عيادة الأسنان
             </h1>
@@ -1938,11 +1961,7 @@ export default function App() {
       <header className="bg-white border-b-2 border-red-800/15 sticky top-0 z-20 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 py-3 space-y-2.5">
           <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt="شعار العيادة"
-              className="h-16 w-16 aspect-square object-contain rounded-xl border border-red-200 p-1 bg-neutral-950 shrink-0"
-            />
+            <ClinicLogo sizeClass="h-16 w-16" roundedClass="rounded-xl" />
             <div className="min-w-0 flex-1 space-y-0.5 text-xs leading-snug">
               <h1 className="text-sm md:text-base font-bold text-red-950">
                 نظام إدارة عيادة الأسنان
