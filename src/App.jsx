@@ -34,7 +34,7 @@ const INITIAL_DOCTORS = [
 
 const ADMIN_PIN_STORAGE_KEY = "clinic_admin_pin_v1";
 const RENT_STORAGE_KEY = "clinic_monthly_rent_v1";
-const LAB_FEES_STORAGE_KEY = "clinic_doctor_lab_fees_v1";
+const LAB_FEES_STORAGE_KEY = "clinic_doctor_lab_fees_v2";
 const NURSES_STORAGE_KEY = "clinic_nurses_v3";
 const DELETED_NURSES_STORAGE_KEY = "clinic_deleted_nurses_v3";
 const DOCTORS_STORAGE_KEY = "clinic_doctors_v3";
@@ -92,12 +92,28 @@ function loadClinicRent() {
   }
 }
 
+function normalizeLabEntry(entry) {
+  if (entry && typeof entry === "object") {
+    const cash = Number(entry.cash) || 0;
+    const card = Number(entry.card) || 0;
+    return { cash, card, total: cash + card };
+  }
+  const single = Number(entry) || 0;
+  return { cash: single, card: 0, total: single };
+}
+
 function loadLabFees() {
   try {
     const raw = localStorage.getItem(LAB_FEES_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
+    if (!parsed || typeof parsed !== "object") return {};
+    const normalized = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const e = normalizeLabEntry(v);
+      normalized[k] = { cash: e.cash, card: e.card };
+    }
+    return normalized;
   } catch {
     return {};
   }
@@ -223,7 +239,8 @@ export default function App() {
   const [labFeesByMonthDoctor, setLabFeesByMonthDoctor] = useState(() =>
     loadLabFees()
   );
-  const [labInput, setLabInput] = useState("");
+  const [labCashInput, setLabCashInput] = useState("");
+  const [labCardInput, setLabCardInput] = useState("");
   const [labSavedMessage, setLabSavedMessage] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
 
@@ -365,8 +382,9 @@ export default function App() {
 
   useEffect(() => {
     const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
-    const existingVal = labFeesByMonthDoctor[key];
-    setLabInput(existingVal !== undefined ? String(existingVal) : "");
+    const entry = normalizeLabEntry(labFeesByMonthDoctor[key]);
+    setLabCashInput(entry.cash > 0 ? String(entry.cash) : "");
+    setLabCardInput(entry.card > 0 ? String(entry.card) : "");
     setLabSavedMessage("");
     setCopyMessage("");
   }, [activeMonthPrefix, selectedDoctorReport, labFeesByMonthDoctor]);
@@ -431,7 +449,8 @@ export default function App() {
       for (const [compoundKey, val] of Object.entries(nextAllLabFees)) {
         const [mPrefix, docKey] = compoundKey.split("__");
         if (mPrefix === monthKey && docKey) {
-          monthLabMap[docKey] = Number(val) || 0;
+          const entry = normalizeLabEntry(val);
+          monthLabMap[docKey] = { cash: entry.cash, card: entry.card };
         }
       }
 
@@ -529,7 +548,11 @@ export default function App() {
               for (const [docKey, feeVal] of Object.entries(
                 settingsRow.doctor_lab_fees
               )) {
-                updated[`${activeMonthPrefix}__${docKey}`] = Number(feeVal) || 0;
+                const entry = normalizeLabEntry(feeVal);
+                updated[`${activeMonthPrefix}__${docKey}`] = {
+                  cash: entry.cash,
+                  card: entry.card,
+                };
               }
               return updated;
             });
@@ -777,15 +800,15 @@ export default function App() {
 
   async function handleSaveDoctorLab(e) {
     e.preventDefault();
-    const val = Number(labInput);
-    const cleanVal = Number.isNaN(val) || val < 0 ? 0 : val;
+    const cashVal = Math.max(0, Number(labCashInput) || 0);
+    const cardVal = Math.max(0, Number(labCardInput) || 0);
     const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
     const nextLabMap = {
       ...labFeesByMonthDoctor,
-      [key]: cleanVal,
+      [key]: { cash: cashVal, card: cardVal },
     };
     setLabFeesByMonthDoctor(nextLabMap);
-    setLabSavedMessage("تم حفظ المعمل وحساب المرتب بنجاح");
+    setLabSavedMessage("تم حفظ المعمل (كاش وبطاقة) وحساب المرتب بنجاح");
     await syncMonthlySettingsToSupabase(activeMonthPrefix, clinicRent, nextLabMap);
   }
 
@@ -907,7 +930,7 @@ export default function App() {
     });
     setNurseAdminMessage({
       type: "success",
-      text: `تم مسح "${nurseName}" نهائياً ومنع دخولها واستبعاد راتبها/سحبها من المصروفات`,
+      text: `تم مسح "${nurseName}" نهائياً ومنع دخولها واستبعاد راتبها من المصروفات`,
     });
   }
 
@@ -1158,6 +1181,17 @@ export default function App() {
   );
   const totalMonthRevenue = totalCash + totalCard;
 
+  const totalMonthLabFees = useMemo(() => {
+    let sum = 0;
+    for (const [compoundKey, val] of Object.entries(labFeesByMonthDoctor)) {
+      const [mPrefix] = compoundKey.split("__");
+      if (mPrefix === activeMonthPrefix) {
+        sum += normalizeLabEntry(val).total;
+      }
+    }
+    return sum;
+  }, [labFeesByMonthDoctor, activeMonthPrefix]);
+
   const totalDoctorsSalaries = useMemo(() => {
     const shareMap = new Map();
     const revByDoctor = new Map();
@@ -1194,9 +1228,9 @@ export default function App() {
       const rate = shareMap.has(docKey) ? shareMap.get(docKey) : 0.4;
       const shareVal = revAmount * rate;
       const labKey = `${activeMonthPrefix}__${docKey}`;
-      const labVal = Number(labFeesByMonthDoctor[labKey]) || 0;
+      const labTotal = normalizeLabEntry(labFeesByMonthDoctor[labKey]).total;
       const wVal = withdrawalsByDoctor.get(docKey) || 0;
-      const docSalary = shareVal - labVal - wVal;
+      const docSalary = shareVal - labTotal - wVal;
       sumSalaries += docSalary;
     }
 
@@ -1229,33 +1263,11 @@ export default function App() {
     [activeNursesWithSalary]
   );
 
-  const validNurseWithdrawals = useMemo(
-    () =>
-      nurseWithdrawals.filter((w) => {
-        const target = w.nurse_name || w.entered_by_name || "";
-        return !deletedNurses.some(
-          (dn) => normalizeArabicName(dn) === normalizeArabicName(target)
-        );
-      }),
-    [nurseWithdrawals, deletedNurses]
-  );
-
-  const totalNurseWithdrawals = useMemo(
-    () =>
-      validNurseWithdrawals.reduce(
-        (acc, w) => acc + (Number(w.amount) || 0),
-        0
-      ),
-    [validNurseWithdrawals]
-  );
+  const combinedClinicExpenses =
+    totalDoctorsSalaries + totalExpenses + totalNursesSalaries;
 
   const netClinicProfit =
-    totalMonthRevenue -
-    totalDoctorsSalaries -
-    totalExpenses -
-    totalNursesSalaries -
-    totalNurseWithdrawals -
-    (Number(clinicRent) || 0);
+    totalMonthRevenue - combinedClinicExpenses - (Number(clinicRent) || 0);
 
   const selectedDoctorDetails = useMemo(() => {
     const cleanDocName = cleanDoctorTitle(selectedDoctorReport || "");
@@ -1283,21 +1295,29 @@ export default function App() {
     );
     const totalRev = cash + card;
     const shareValue = totalRev * shareRate;
+    const shareCash = cash * shareRate;
+    const shareCard = card * shareRate;
 
     const labKey = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
-    const labValue = Number(labFeesByMonthDoctor[labKey]) || 0;
-    const salary = shareValue - labValue - doctorWithdrawals;
+    const labEntry = normalizeLabEntry(labFeesByMonthDoctor[labKey]);
+    const labCash = labEntry.cash;
+    const labCard = labEntry.card;
+    const labTotal = labCash + labCard;
 
-    let salaryCash = 0;
-    let salaryCard = 0;
+    let withdrawalCash = 0;
+    let withdrawalCard = 0;
     if (totalRev > 0) {
-      salaryCash = salary * (cash / totalRev);
-      salaryCard = salary * (card / totalRev);
+      withdrawalCash = doctorWithdrawals * (cash / totalRev);
+      withdrawalCard = doctorWithdrawals * (card / totalRev);
     } else if (cash > 0 && card === 0) {
-      salaryCash = salary;
+      withdrawalCash = doctorWithdrawals;
     } else if (card > 0 && cash === 0) {
-      salaryCard = salary;
+      withdrawalCard = doctorWithdrawals;
     }
+
+    const salaryCash = shareCash - labCash - withdrawalCash;
+    const salaryCard = shareCard - labCard - withdrawalCard;
+    const salary = salaryCash + salaryCard;
 
     const messageLines = [
       `الطبيب: ${cleanDocName || "-"}`,
@@ -1305,9 +1325,11 @@ export default function App() {
       `إجمالي الكاش: ${formatNumber(cash)}`,
       `إجمالي البطاقة: ${formatNumber(card)}`,
       `الجهات العامة: ${formatNumber(publicEntities)}`,
-      `المعمل: ${formatNumber(labValue)}`,
+      `إجمالي المعمل: ${formatNumber(labTotal)}`,
+      `المعمل بالكاش: ${formatNumber(labCash)}`,
+      `المعمل بالبطاقة: ${formatNumber(labCard)}`,
       `سحب الدكتور: ${formatNumber(doctorWithdrawals)}`,
-      `المرتب: ${formatNumber(salary)}`,
+      `إجمالي المرتب: ${formatNumber(salary)}`,
       `المرتب بالكاش: ${formatNumber(salaryCash)}`,
       `المرتب بالبطاقة: ${formatNumber(salaryCard)}`,
     ].join("\n");
@@ -1322,7 +1344,9 @@ export default function App() {
       totalRev,
       shareRate: shareRate * 100,
       shareValue,
-      labValue,
+      labCash,
+      labCard,
+      labTotal,
       salary,
       salaryCash,
       salaryCard,
@@ -1598,7 +1622,7 @@ export default function App() {
         )}
 
         {isAdmin && (
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
               <p className="text-xs text-slate-500">
                 إجمالي إيرادات الشهر ({activeMonthPrefix})
@@ -1619,27 +1643,32 @@ export default function App() {
                 {formatNumber(totalDoctorsSalaries)}
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                النسب بعد خصم المعمل وسحوبات الأطباء
+                مضافة إلى مصاريف العيادة
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <p className="text-xs text-slate-500">إجمالي المعمل</p>
+              <p className="text-2xl font-bold text-indigo-700 mt-1">
+                {formatNumber(totalMonthLabFees)}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                مجموع المعمل للشهر ({activeMonthPrefix})
               </p>
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
               <p className="text-xs text-slate-500">
-                الإيجار + المصروفات + رواتب وسحوبات التمريض
+                الإيجار + المصروفات (شاملة رواتب الأطباء والتمريض)
               </p>
               <p className="text-2xl font-bold text-amber-700 mt-1">
-                {formatNumber(
-                  (Number(clinicRent) || 0) +
-                    totalExpenses +
-                    totalNursesSalaries +
-                    totalNurseWithdrawals
-                )}
+                {formatNumber((Number(clinicRent) || 0) + combinedClinicExpenses)}
               </p>
               <p className="text-xs text-slate-400 mt-1">
                 إيجار: {formatNumber(clinicRent)} | مصروفات:{" "}
-                {formatNumber(totalExpenses)} | رواتب تمريض:{" "}
-                {formatNumber(totalNursesSalaries)} | سحوبات:{" "}
-                {formatNumber(totalNurseWithdrawals)}
+                {formatNumber(totalExpenses)} | أطباء:{" "}
+                {formatNumber(totalDoctorsSalaries)} | تمريض:{" "}
+                {formatNumber(totalNursesSalaries)}
               </p>
             </div>
 
@@ -1664,8 +1693,8 @@ export default function App() {
                   ملخص وتفاصيل الطبيب لشهر ({activeMonthPrefix})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  اختر الشهر من الأعلى ثم اختر الطبيب لإدخال المعمل وحساب
-                  المرتب ونسخ الرسالة ومراجعة مرتبات التمريض
+                  اختر الشهر من الأعلى ثم اختر الطبيب لإدخال المعمل (كاش/بطاقة)
+                  وحساب المرتب ونسخ الرسالة ومراجعة مرتبات التمريض
                 </p>
               </div>
 
@@ -1687,7 +1716,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-3">
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <p className="text-[11px] text-slate-500">إجمالي الإيراد</p>
                 <p className="text-base font-bold text-slate-900 mt-0.5">
@@ -1716,9 +1745,19 @@ export default function App() {
                 </p>
               </div>
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">المعمل</p>
+                <p className="text-[11px] text-slate-500">إجمالي المعمل</p>
                 <p className="text-base font-bold text-amber-700 mt-0.5">
-                  {formatNumber(selectedDoctorDetails.labValue)}
+                  {formatNumber(selectedDoctorDetails.labTotal)}
+                </p>
+                <p className="text-[10px] text-slate-400">
+                  كاش: {formatNumber(selectedDoctorDetails.labCash)} | بطاقة:{" "}
+                  {formatNumber(selectedDoctorDetails.labCard)}
+                </p>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <p className="text-[11px] text-slate-500">سحب الدكتور</p>
+                <p className="text-base font-bold text-rose-700 mt-0.5">
+                  {formatNumber(selectedDoctorDetails.doctorWithdrawals)}
                 </p>
               </div>
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
@@ -1750,23 +1789,42 @@ export default function App() {
                   إدخال المعمل وحساب المرتب للطبيب (
                   {selectedDoctorDetails.cleanDocName}) — {activeMonthPrefix}
                 </h3>
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={labInput}
-                    onChange={(e) => setLabInput(e.target.value)}
-                    placeholder="قيمة المعمل لهذا الشهر"
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                  />
-                  <button
-                    type="submit"
-                    className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-4 py-2 rounded-lg text-xs"
-                  >
-                    حفظ المعمل وحساب المرتب
-                  </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-600 mb-1">
+                      المعمل بالكاش
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={labCashInput}
+                      onChange={(e) => setLabCashInput(e.target.value)}
+                      placeholder="0"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-600 mb-1">
+                      المعمل بالبطاقة
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={labCardInput}
+                      onChange={(e) => setLabCardInput(e.target.value)}
+                      placeholder="0"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                    />
+                  </div>
                 </div>
+                <button
+                  type="submit"
+                  className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-4 py-2 rounded-lg text-xs"
+                >
+                  حفظ المعمل وحساب المرتب
+                </button>
                 {labSavedMessage && (
                   <p className="text-xs text-emerald-700">{labSavedMessage}</p>
                 )}
@@ -1787,7 +1845,7 @@ export default function App() {
                 </div>
                 <textarea
                   readOnly
-                  rows={10}
+                  rows={12}
                   value={selectedDoctorDetails.messageLines}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800"
                 />
