@@ -14,14 +14,12 @@ const DEFAULT_NURSE_SALARY = 0;
 const DOCTOR_WITHDRAWAL_OPTIONS = [
   { value: "cash", label: "سحب كاش" },
   { value: "card", label: "سحب بطاقة" },
-  { value: "public", label: "سحب جهات عامة" },
 ];
 
 const EXPENSE_CATEGORY_OPTIONS = [
   "المواد",
   "الصيانة",
   "مصروفات",
-  "مصاريف عامة للعيادة",
 ];
 
 const INITIAL_NURSES = [
@@ -98,7 +96,6 @@ function isRemovedDefaultDoctor(name = "") {
 
 function getWithdrawalTypeLabel(type = "cash") {
   if (type === "card") return "بطاقة";
-  if (type === "public") return "جهات عامة";
   return "كاش";
 }
 
@@ -278,7 +275,6 @@ function computeDoctorCalculation({
   labPublic = 0,
   withdrawCash = 0,
   withdrawCard = 0,
-  withdrawPublic = 0,
   shareRate,
 }) {
   const netCashAfterLab = Math.max(0, (Number(cash) || 0) - (Number(labCash) || 0));
@@ -293,14 +289,14 @@ function computeDoctorCalculation({
   );
 
   const shareCash = netCashAfterLab * shareRate;
-  const shareCard = netCardAfterLab * shareRate;
-  const sharePublic = netPublicAfterLab * shareRate;
-  const totalShare = shareCash + shareCard + sharePublic;
+  const shareCardFromCard = netCardAfterLab * shareRate;
+  const shareFromPublic = netPublicAfterLab * shareRate;
+  const combinedCardShare = shareCardFromCard + shareFromPublic;
+  const totalShare = shareCash + combinedCardShare;
 
   const salaryCash = shareCash - (Number(withdrawCash) || 0);
-  const salaryCard = shareCard - (Number(withdrawCard) || 0);
-  const salaryPublic = sharePublic - (Number(withdrawPublic) || 0);
-  const salary = salaryCash + salaryCard + salaryPublic;
+  const salaryCard = combinedCardShare - (Number(withdrawCard) || 0);
+  const salary = salaryCash + salaryCard;
 
   return {
     netCashAfterLab,
@@ -308,12 +304,12 @@ function computeDoctorCalculation({
     netPublicAfterLab,
     netRevenueAfterLab: netCashAfterLab + netCardAfterLab + netPublicAfterLab,
     shareCash,
-    shareCard,
-    sharePublic,
+    shareCardFromCard,
+    shareFromPublic,
+    combinedCardShare,
     totalShare,
     salaryCash,
     salaryCard,
-    salaryPublic,
     salary,
   };
 }
@@ -877,21 +873,34 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    setRevForm((prev) => {
+      const valid = DOCTOR_WITHDRAWAL_OPTIONS.some(
+        (opt) => opt.value === prev.withdrawal_type
+      );
+      return valid ? prev : { ...prev, withdrawal_type: "cash" };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (isNurse) {
+      setNurseWithdrawalForm((prev) => ({
+        ...prev,
+        nurse_name: staffName,
+      }));
+      return;
+    }
     if (activeNursesWithSalary.length === 0) return;
     setNurseWithdrawalForm((prev) => {
       const exists = activeNursesWithSalary.some(
         (n) => normalizeArabicName(n.name) === normalizeArabicName(prev.nurse_name)
       );
       if (exists) return prev;
-      const currentStaffMatch = activeNursesWithSalary.find(
-        (n) => normalizeArabicName(n.name) === normalizeArabicName(staffName)
-      );
       return {
         ...prev,
-        nurse_name: currentStaffMatch?.name || activeNursesWithSalary[0].name,
+        nurse_name: activeNursesWithSalary[0].name,
       };
     });
-  }, [activeNursesWithSalary, staffName]);
+  }, [isNurse, staffName, activeNursesWithSalary]);
 
   useEffect(() => {
     const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
@@ -1570,11 +1579,7 @@ export default function App() {
     const cardVal = Math.max(0, Number(revForm.card_amount) || 0);
     const publicVal = Math.max(0, Number(revForm.unit_amount) || 0);
     const withdrawalVal = Math.max(0, Number(revForm.withdrawal_amount) || 0);
-    const withdrawalType = DOCTOR_WITHDRAWAL_OPTIONS.some(
-      (opt) => opt.value === revForm.withdrawal_type
-    )
-      ? revForm.withdrawal_type
-      : "cash";
+    const withdrawalType = revForm.withdrawal_type === "card" ? "card" : "cash";
 
     const payload = {
       accounting_date: effectiveDate,
@@ -1634,11 +1639,7 @@ export default function App() {
     if (isAdmin) setAdminTab("operations");
     setEditingRevenueId(row.id);
     const cleanDoc = cleanDoctorTitle(row.doctor_name || "");
-    const validType = DOCTOR_WITHDRAWAL_OPTIONS.some(
-      (opt) => opt.value === row.withdrawal_type
-    )
-      ? row.withdrawal_type
-      : "cash";
+    const validType = row.withdrawal_type === "card" ? "card" : "cash";
     setRevForm({
       doctor_name: cleanDoc || doctors[0]?.name || "",
       cash_amount: row.cash_amount ?? "",
@@ -1669,14 +1670,17 @@ export default function App() {
     const amount = Number(nurseWithdrawalForm.amount);
     if (!amount || amount <= 0) return;
 
-    const selectedNurse =
-      nurseWithdrawalForm.nurse_name || activeNursesWithSalary[0]?.name || staffName;
+    const selectedNurse = isNurse
+      ? staffName.trim()
+      : (nurseWithdrawalForm.nurse_name || activeNursesWithSalary[0]?.name || "").trim();
+    if (!selectedNurse) return;
+
     const effectiveDate = !isAdmin ? getClinicAccountingDate() : accountingDate;
     const { error } = await supabase.from(TABLES.NURSE_WITHDRAWALS).insert([
       {
         accounting_date: effectiveDate,
         actual_timestamp: new Date().toISOString(),
-        nurse_name: selectedNurse.trim(),
+        nurse_name: selectedNurse,
         amount,
         notes: nurseWithdrawalForm.notes.trim() || null,
         entered_by_name: staffName.trim(),
@@ -1689,7 +1693,7 @@ export default function App() {
     }
 
     setNurseWithdrawalForm({
-      nurse_name: selectedNurse,
+      nurse_name: isNurse ? staffName : selectedNurse,
       amount: "",
       notes: "",
     });
@@ -1785,10 +1789,9 @@ export default function App() {
         publicEntities: 0,
         withdrawCash: 0,
         withdrawCard: 0,
-        withdrawPublic: 0,
       };
       const wAmt = Number(r.withdrawal_amount) || 0;
-      const wType = r.withdrawal_type || "cash";
+      const wType = r.withdrawal_type === "card" ? "card" : "cash";
 
       current.cash += Number(r.cash_amount) || 0;
       current.regularCard += Number(r.card_amount) || 0;
@@ -1796,8 +1799,6 @@ export default function App() {
 
       if (wType === "card") {
         current.withdrawCard += wAmt;
-      } else if (wType === "public") {
-        current.withdrawPublic += wAmt;
       } else {
         current.withdrawCash += wAmt;
       }
@@ -1819,7 +1820,6 @@ export default function App() {
         publicEntities: 0,
         withdrawCash: 0,
         withdrawCard: 0,
-        withdrawPublic: 0,
       };
       const rate = shareMap.has(docKey) ? shareMap.get(docKey) : 0.4;
       const labKey = `${activeMonthPrefix}__${docKey}`;
@@ -1834,7 +1834,6 @@ export default function App() {
         labPublic: labEntry.publicLab,
         withdrawCash: docStats.withdrawCash,
         withdrawCard: docStats.withdrawCard,
-        withdrawPublic: docStats.withdrawPublic,
         shareRate: rate,
       });
 
@@ -1963,21 +1962,18 @@ export default function App() {
 
     let withdrawCash = 0;
     let withdrawCard = 0;
-    let withdrawPublic = 0;
 
     for (const r of rows) {
       const wAmt = Number(r.withdrawal_amount) || 0;
-      const wType = r.withdrawal_type || "cash";
+      const wType = r.withdrawal_type === "card" ? "card" : "cash";
       if (wType === "card") {
         withdrawCard += wAmt;
-      } else if (wType === "public") {
-        withdrawPublic += wAmt;
       } else {
         withdrawCash += wAmt;
       }
     }
 
-    const doctorWithdrawals = withdrawCash + withdrawCard + withdrawPublic;
+    const doctorWithdrawals = withdrawCash + withdrawCard;
     const totalRev = cash + card + publicEntities;
 
     const labKey = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
@@ -1995,7 +1991,6 @@ export default function App() {
       labPublic,
       withdrawCash,
       withdrawCard,
-      withdrawPublic,
       shareRate,
     });
 
@@ -2013,7 +2008,6 @@ export default function App() {
       `إجمالي المرتب: ${formatNumber(calc.salary)}`,
       `المرتب بالكاش: ${formatNumber(calc.salaryCash)}`,
       `المرتب بالبطاقة: ${formatNumber(calc.salaryCard)}`,
-      `المرتب للجهات العامة: ${formatNumber(calc.salaryPublic)}`,
     ].join("\n");
 
     return {
@@ -2027,14 +2021,12 @@ export default function App() {
       netRevenueAfterLab: calc.netRevenueAfterLab,
       shareRate: shareRate * 100,
       shareValue: calc.totalShare,
-      sharePublic: calc.sharePublic,
       labCash,
       labCard,
       labPublic,
       salary: calc.salary,
       salaryCash: calc.salaryCash,
       salaryCard: calc.salaryCard,
-      salaryPublic: calc.salaryPublic,
       messageLines,
     };
   }, [revenues, doctors, selectedDoctorReport, activeMonthPrefix, labFeesByMonthDoctor]);
@@ -2843,7 +2835,7 @@ export default function App() {
                   {formatNumber(totalDoctorsSalaries)}
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
-                  يُخصم المعمل من إيراد الطبيب ثم تُحسب النسبة والجهات العامة بشكل مستقل
+                  يُخصم المعمل من الإيراد ثم تُضاف الجهات العامة إلى البطاقة في الراتب
                 </p>
               </div>
 
@@ -2979,12 +2971,9 @@ export default function App() {
                   </p>
                 </div>
                 <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
-                  <p className="text-[11px] text-slate-500">
-                    المرتب بالبطاقة / جهات عامة
-                  </p>
+                  <p className="text-[11px] text-slate-500">المرتب بالبطاقة</p>
                   <p className="text-xs font-bold text-slate-800 mt-1">
-                    {formatNumber(selectedDoctorDetails.salaryCard)} /{" "}
-                    {formatNumber(selectedDoctorDetails.salaryPublic)}
+                    {formatNumber(selectedDoctorDetails.salaryCard)}
                   </p>
                 </div>
               </div>
@@ -3069,7 +3058,7 @@ export default function App() {
                   </div>
                   <textarea
                     readOnly
-                    rows={14}
+                    rows={13}
                     value={selectedDoctorDetails.messageLines}
                     className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800"
                   />
@@ -3687,23 +3676,12 @@ export default function App() {
                     تسجيل سحب الممرضة
                   </h3>
                   <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={nurseWithdrawalForm.nurse_name}
-                      onChange={(e) =>
-                        setNurseWithdrawalForm({
-                          ...nurseWithdrawalForm,
-                          nurse_name: e.target.value,
-                        })
-                      }
-                      className="rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
-                      required
-                    >
-                      {activeNursesWithSalary.map((n) => (
-                        <option key={n.name} value={n.name}>
-                          {n.name}
-                        </option>
-                      ))}
-                    </select>
+                    <input
+                      type="text"
+                      value={staffName}
+                      readOnly
+                      className="rounded-lg border border-red-100 px-3 py-2 text-xs bg-red-50/40 text-red-950 font-semibold cursor-not-allowed"
+                    />
                     <input
                       type="number"
                       min="1"
