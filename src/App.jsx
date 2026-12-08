@@ -9,12 +9,13 @@ const ADMIN_NAME = "طاهر بن عياد";
 const DEFAULT_ADMIN_PIN = "7686";
 const DEFAULT_NURSE_PIN = "0000";
 const DEFAULT_CLINIC_RENT = 7000;
+const DEFAULT_NURSE_SALARY = 0;
 
 const INITIAL_NURSES = [
-  { name: "أمل", pin: DEFAULT_NURSE_PIN, active: true },
-  { name: "سارة", pin: DEFAULT_NURSE_PIN, active: true },
-  { name: "مريم", pin: DEFAULT_NURSE_PIN, active: true },
-  { name: "نور", pin: DEFAULT_NURSE_PIN, active: true },
+  { name: "أمل", pin: DEFAULT_NURSE_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
+  { name: "سارة", pin: DEFAULT_NURSE_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
+  { name: "مريم", pin: DEFAULT_NURSE_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
+  { name: "نور", pin: DEFAULT_NURSE_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
 ];
 
 const REMOVED_DEFAULT_DOCTORS = [
@@ -34,8 +35,8 @@ const INITIAL_DOCTORS = [
 const ADMIN_PIN_STORAGE_KEY = "clinic_admin_pin_v1";
 const RENT_STORAGE_KEY = "clinic_monthly_rent_v1";
 const LAB_FEES_STORAGE_KEY = "clinic_doctor_lab_fees_v1";
-const NURSES_STORAGE_KEY = "clinic_nurses_v2";
-const DELETED_NURSES_STORAGE_KEY = "clinic_deleted_nurses_v2";
+const NURSES_STORAGE_KEY = "clinic_nurses_v3";
+const DELETED_NURSES_STORAGE_KEY = "clinic_deleted_nurses_v3";
 const DOCTORS_STORAGE_KEY = "clinic_doctors_v3";
 const DELETED_DOCTORS_STORAGE_KEY = "clinic_deleted_doctors_v3";
 
@@ -44,6 +45,7 @@ const TABLES = {
   EXPENSES: "expenses",
   NURSE_WITHDRAWALS: "nurse_withdrawals",
   DOCTORS: "doctors",
+  MONTHLY_SETTINGS: "clinic_monthly_settings",
 };
 
 function cleanDoctorTitle(name = "") {
@@ -110,6 +112,7 @@ function loadNurses() {
     return parsed.map((n) => ({
       name: n.name,
       pin: n.pin || DEFAULT_NURSE_PIN,
+      salary: Number(n.salary) || 0,
       active: n.active !== false,
     }));
   } catch {
@@ -225,6 +228,14 @@ export default function App() {
   const [copyMessage, setCopyMessage] = useState("");
 
   const [nurses, setNurses] = useState(() => loadNurses());
+  const [salaryEdits, setSalaryEdits] = useState(() => {
+    const map = {};
+    for (const n of loadNurses()) {
+      map[n.name] = String(n.salary ?? 0);
+    }
+    return map;
+  });
+
   const [deletedNurses, setDeletedNurses] = useState(() => loadDeletedNurses());
   const [deletedDoctors, setDeletedDoctors] = useState(() => loadDeletedDoctors());
   const [doctors, setDoctors] = useState(() => loadDoctors());
@@ -308,7 +319,10 @@ export default function App() {
   });
   const [passwordMessage, setPasswordMessage] = useState({ type: "", text: "" });
 
-  const [newNurseName, setNewNurseName] = useState("");
+  const [newNurseForm, setNewNurseForm] = useState({
+    name: "",
+    salary: "",
+  });
   const [nurseAdminMessage, setNurseAdminMessage] = useState({
     type: "",
     text: "",
@@ -322,6 +336,18 @@ export default function App() {
     type: "",
     text: "",
   });
+
+  useEffect(() => {
+    setSalaryEdits((prev) => {
+      const next = { ...prev };
+      for (const n of nurses) {
+        if (next[n.name] === undefined) {
+          next[n.name] = String(n.salary ?? 0);
+        }
+      }
+      return next;
+    });
+  }, [nurses]);
 
   useEffect(() => {
     if (!selectedDoctorReport && doctors.length > 0) {
@@ -395,6 +421,36 @@ export default function App() {
     fetchAllData();
   }, [role, isAdmin, staffName, activeMonthPrefix]);
 
+  async function syncMonthlySettingsToSupabase(
+    monthKey,
+    nextRent,
+    nextAllLabFees
+  ) {
+    try {
+      const monthLabMap = {};
+      for (const [compoundKey, val] of Object.entries(nextAllLabFees)) {
+        const [mPrefix, docKey] = compoundKey.split("__");
+        if (mPrefix === monthKey && docKey) {
+          monthLabMap[docKey] = Number(val) || 0;
+        }
+      }
+
+      await supabase.from(TABLES.MONTHLY_SETTINGS).upsert(
+        [
+          {
+            month_key: monthKey,
+            clinic_rent: Number(nextRent) || 0,
+            doctor_lab_fees: monthLabMap,
+            updated_at: new Date().toISOString(),
+          },
+        ],
+        { onConflict: "month_key" }
+      );
+    } catch (err) {
+      console.error("Error syncing monthly settings:", err);
+    }
+  }
+
   async function fetchAllData() {
     setLoading(true);
     try {
@@ -446,6 +502,36 @@ export default function App() {
           }
           return prev;
         });
+      }
+
+      if (isAdmin) {
+        const { data: settingsRow, error: settingsErr } = await supabase
+          .from(TABLES.MONTHLY_SETTINGS)
+          .select("*")
+          .eq("month_key", activeMonthPrefix)
+          .maybeSingle();
+
+        if (!settingsErr && settingsRow) {
+          if (settingsRow.clinic_rent !== undefined && settingsRow.clinic_rent !== null) {
+            const dbRent = Number(settingsRow.clinic_rent) || 0;
+            setClinicRent(dbRent);
+            setRentInput(String(dbRent));
+          }
+          if (
+            settingsRow.doctor_lab_fees &&
+            typeof settingsRow.doctor_lab_fees === "object"
+          ) {
+            setLabFeesByMonthDoctor((prev) => {
+              const updated = { ...prev };
+              for (const [docKey, feeVal] of Object.entries(
+                settingsRow.doctor_lab_fees
+              )) {
+                updated[`${activeMonthPrefix}__${docKey}`] = Number(feeVal) || 0;
+              }
+              return updated;
+            });
+          }
+        }
       }
 
       const { start, end } = getMonthDateRange(activeMonthPrefix);
@@ -670,7 +756,7 @@ export default function App() {
     });
   }
 
-  function handleSaveClinicRent(e) {
+  async function handleSaveClinicRent(e) {
     e.preventDefault();
     const val = Number(rentInput);
     if (Number.isNaN(val) || val < 0) {
@@ -679,26 +765,43 @@ export default function App() {
     }
     setClinicRent(val);
     setRentMessage("تم تحديث إيجار العيادة وحساب الأرباح بنجاح");
+    await syncMonthlySettingsToSupabase(
+      activeMonthPrefix,
+      val,
+      labFeesByMonthDoctor
+    );
   }
 
-  function handleSaveDoctorLab(e) {
+  async function handleSaveDoctorLab(e) {
     e.preventDefault();
     const val = Number(labInput);
     const cleanVal = Number.isNaN(val) || val < 0 ? 0 : val;
     const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
-    setLabFeesByMonthDoctor((prev) => ({
-      ...prev,
+    const nextLabMap = {
+      ...labFeesByMonthDoctor,
       [key]: cleanVal,
-    }));
+    };
+    setLabFeesByMonthDoctor(nextLabMap);
     setLabSavedMessage("تم حفظ المعمل وحساب المرتب بنجاح");
+    await syncMonthlySettingsToSupabase(activeMonthPrefix, clinicRent, nextLabMap);
   }
 
   function handleAddNurse(e) {
     e.preventDefault();
     setNurseAdminMessage({ type: "", text: "" });
 
-    const cleanName = newNurseName.trim();
+    const cleanName = newNurseForm.name.trim();
+    const salaryVal = Number(newNurseForm.salary) || 0;
+
     if (!cleanName) return;
+
+    if (salaryVal < 0) {
+      setNurseAdminMessage({
+        type: "error",
+        text: "يرجى إدخال مرتب صحيح (0 أو أكبر)",
+      });
+      return;
+    }
 
     if (isAdminUser(cleanName)) {
       setNurseAdminMessage({
@@ -727,12 +830,47 @@ export default function App() {
 
     setNurses((prev) => [
       ...prev,
-      { name: cleanName, pin: DEFAULT_NURSE_PIN, active: true },
+      { name: cleanName, pin: DEFAULT_NURSE_PIN, salary: salaryVal, active: true },
     ]);
-    setNewNurseName("");
+    setSalaryEdits((prev) => ({
+      ...prev,
+      [cleanName]: String(salaryVal),
+    }));
+    setNewNurseForm({ name: "", salary: "" });
     setNurseAdminMessage({
       type: "success",
-      text: `تمت إضافة "${cleanName}" بكلمة سر افتراضية (${DEFAULT_NURSE_PIN})`,
+      text: `تمت إضافة "${cleanName}" بمرتب ${formatNumber(
+        salaryVal
+      )} وكلمة سر افتراضية (${DEFAULT_NURSE_PIN})`,
+    });
+  }
+
+  function handleUpdateNurseSalary(nurseName) {
+    setNurseAdminMessage({ type: "", text: "" });
+    const rawVal = salaryEdits[nurseName];
+    const numVal = Number(rawVal);
+    if (rawVal === undefined || Number.isNaN(numVal) || numVal < 0) {
+      setNurseAdminMessage({
+        type: "error",
+        text: `يرجى إدخال مرتب صحيح للممرضة "${nurseName}"`,
+      });
+      return;
+    }
+
+    setNurses((prev) =>
+      prev.map((n) =>
+        normalizeArabicName(n.name) === normalizeArabicName(nurseName)
+          ? { ...n, salary: numVal }
+          : n
+      )
+    );
+    setSalaryEdits((prev) => ({
+      ...prev,
+      [nurseName]: String(numVal),
+    }));
+    setNurseAdminMessage({
+      type: "success",
+      text: `تم تحديث مرتب "${nurseName}" إلى ${formatNumber(numVal)}`,
     });
   }
 
@@ -1039,6 +1177,27 @@ export default function App() {
     [expenses]
   );
 
+  const activeNursesWithSalary = useMemo(
+    () =>
+      nurses.filter(
+        (n) =>
+          n.active !== false &&
+          !deletedNurses.some(
+            (dn) => normalizeArabicName(dn) === normalizeArabicName(n.name)
+          )
+      ),
+    [nurses, deletedNurses]
+  );
+
+  const totalNursesSalaries = useMemo(
+    () =>
+      activeNursesWithSalary.reduce(
+        (acc, n) => acc + (Number(n.salary) || 0),
+        0
+      ),
+    [activeNursesWithSalary]
+  );
+
   const validNurseWithdrawals = useMemo(
     () =>
       nurseWithdrawals.filter((w) => {
@@ -1063,6 +1222,7 @@ export default function App() {
     totalMonthRevenue -
     doctorsShare -
     totalExpenses -
+    totalNursesSalaries -
     totalNurseWithdrawals -
     (Number(clinicRent) || 0);
 
@@ -1430,18 +1590,20 @@ export default function App() {
 
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
               <p className="text-xs text-slate-500">
-                الإيجار + المصروفات + سحوبات التمريض
+                الإيجار + المصروفات + رواتب وسحوبات التمريض
               </p>
               <p className="text-2xl font-bold text-amber-700 mt-1">
                 {formatNumber(
                   (Number(clinicRent) || 0) +
                     totalExpenses +
+                    totalNursesSalaries +
                     totalNurseWithdrawals
                 )}
               </p>
               <p className="text-xs text-slate-400 mt-1">
                 إيجار: {formatNumber(clinicRent)} | مصروفات:{" "}
-                {formatNumber(totalExpenses)} | تمريض:{" "}
+                {formatNumber(totalExpenses)} | رواتب تمريض:{" "}
+                {formatNumber(totalNursesSalaries)} | سحوبات:{" "}
                 {formatNumber(totalNurseWithdrawals)}
               </p>
             </div>
@@ -1468,7 +1630,7 @@ export default function App() {
                 </h2>
                 <p className="text-xs text-slate-500">
                   اختر الشهر من الأعلى ثم اختر الطبيب لإدخال المعمل وحساب
-                  المرتب ونسخ الرسالة
+                  المرتب ونسخ الرسالة ومراجعة مرتبات التمريض
                 </p>
               </div>
 
@@ -1597,6 +1759,79 @@ export default function App() {
                 {copyMessage && (
                   <p className="text-xs text-emerald-700">{copyMessage}</p>
                 )}
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold text-slate-800">
+                  مرتبات الممرضات وتعديلها (إجمالي المرتبات:{" "}
+                  {formatNumber(totalNursesSalaries)})
+                </h3>
+                {nurseAdminMessage.text && (
+                  <span
+                    className={`text-xs ${
+                      nurseAdminMessage.type === "success"
+                        ? "text-emerald-700"
+                        : "text-rose-600"
+                    }`}
+                  >
+                    {nurseAdminMessage.text}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {nurses.map((n) => (
+                  <div
+                    key={n.name}
+                    className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-800">{n.name}</span>
+                      <span className="text-emerald-700 font-semibold">
+                        مرتب: {formatNumber(n.salary ?? 0)}
+                      </span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded ${
+                          n.active !== false
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {n.active !== false ? "نشط" : "موقوف"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={
+                          salaryEdits[n.name] !== undefined
+                            ? salaryEdits[n.name]
+                            : String(n.salary ?? 0)
+                        }
+                        onChange={(e) =>
+                          setSalaryEdits((prev) => ({
+                            ...prev,
+                            [n.name]: e.target.value,
+                          }))
+                        }
+                        className="w-24 rounded-md border border-slate-300 px-2 py-1 text-xs"
+                        aria-label={`مرتب ${n.name}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateNurseSalary(n.name)}
+                        className="bg-teal-700 hover:bg-teal-800 text-white px-2.5 py-1 rounded-md text-[11px] font-medium"
+                      >
+                        حفظ
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -1811,15 +2046,32 @@ export default function App() {
               <div className="pt-6 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-3">
                   <h3 className="text-sm font-bold text-slate-800">
-                    إدارة الممرضات (إضافة / إيقاف / مسح)
+                    إدارة الممرضات (إضافة بمرتب / تعديل / إيقاف / مسح)
                   </h3>
                   <form onSubmit={handleAddNurse} className="flex gap-2">
                     <input
                       type="text"
-                      value={newNurseName}
-                      onChange={(e) => setNewNurseName(e.target.value)}
+                      value={newNurseForm.name}
+                      onChange={(e) =>
+                        setNewNurseForm({ ...newNurseForm, name: e.target.value })
+                      }
                       placeholder="اسم الممرضة الجديدة (الرمز: 0000)"
                       className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                      required
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={newNurseForm.salary}
+                      onChange={(e) =>
+                        setNewNurseForm({
+                          ...newNurseForm,
+                          salary: e.target.value,
+                        })
+                      }
+                      placeholder="المرتب"
+                      className="w-24 rounded-lg border border-slate-300 px-2 py-2 text-xs"
                       required
                     />
                     <button
@@ -1842,14 +2094,17 @@ export default function App() {
                     </p>
                   )}
 
-                  <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                  <div className="space-y-1.5 max-h-64 overflow-y-auto">
                     {nurses.map((n) => (
                       <div
                         key={n.name}
-                        className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
                       >
-                        <div>
-                          <span className="font-semibold">{n.name}</span>{" "}
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold">{n.name}</span>
+                          <span className="text-[11px] text-emerald-700 font-medium">
+                            ({formatNumber(n.salary ?? 0)})
+                          </span>
                           <span
                             className={`text-[11px] px-1.5 py-0.5 rounded ${
                               n.active !== false
@@ -1860,7 +2115,31 @@ export default function App() {
                             {n.active !== false ? "نشط" : "موقوف"}
                           </span>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="0"
+                            step="any"
+                            value={
+                              salaryEdits[n.name] !== undefined
+                                ? salaryEdits[n.name]
+                                : String(n.salary ?? 0)
+                            }
+                            onChange={(e) =>
+                              setSalaryEdits((prev) => ({
+                                ...prev,
+                                [n.name]: e.target.value,
+                              }))
+                            }
+                            className="w-20 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateNurseSalary(n.name)}
+                            className="text-teal-700 hover:underline text-[11px]"
+                          >
+                            حفظ
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleToggleNurseActive(n.name)}
@@ -1935,7 +2214,7 @@ export default function App() {
                     </p>
                   )}
 
-                  <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                  <div className="space-y-1.5 max-h-64 overflow-y-auto">
                     {doctors.map((d) => (
                       <div
                         key={d.name}
