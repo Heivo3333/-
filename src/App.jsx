@@ -238,6 +238,13 @@ function formatNumber(val) {
     : num.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
+function computeDoctorShareValue({ cash, regularCard, publicEntities, shareRate }) {
+  const regularShare = (cash + regularCard) * shareRate;
+  const publicNetAfterClinicCut = publicEntities * 0.95;
+  const publicShare = publicNetAfterClinicCut * shareRate;
+  return regularShare + publicShare;
+}
+
 function HamburgerIcon() {
   return (
     <svg
@@ -1251,8 +1258,7 @@ export default function App() {
 
   const totalDoctorsSalaries = useMemo(() => {
     const shareMap = new Map();
-    const revByDoctor = new Map();
-    const withdrawalsByDoctor = new Map();
+    const breakdownByDoctor = new Map();
 
     for (const d of doctors) {
       shareMap.set(
@@ -1263,33 +1269,43 @@ export default function App() {
 
     for (const r of revenues) {
       const docKey = normalizeArabicName(r.doctor_name || "");
-      const revAmount =
-        (Number(r.cash_amount) || 0) +
-        (Number(r.card_amount) || 0) +
-        (Number(r.unit_amount) || 0);
-      const wAmount = Number(r.withdrawal_amount) || 0;
-      revByDoctor.set(docKey, (revByDoctor.get(docKey) || 0) + revAmount);
-      withdrawalsByDoctor.set(
-        docKey,
-        (withdrawalsByDoctor.get(docKey) || 0) + wAmount
-      );
+      const current = breakdownByDoctor.get(docKey) || {
+        cash: 0,
+        regularCard: 0,
+        publicEntities: 0,
+        withdrawals: 0,
+      };
+      current.cash += Number(r.cash_amount) || 0;
+      current.regularCard += Number(r.card_amount) || 0;
+      current.publicEntities += Number(r.unit_amount) || 0;
+      current.withdrawals += Number(r.withdrawal_amount) || 0;
+      breakdownByDoctor.set(docKey, current);
     }
 
     const allDoctorKeys = new Set([
       ...doctors.map((d) => normalizeArabicName(d.name)),
-      ...revByDoctor.keys(),
+      ...breakdownByDoctor.keys(),
     ]);
 
     let sumSalaries = 0;
     for (const docKey of allDoctorKeys) {
       if (!docKey) continue;
-      const revAmount = revByDoctor.get(docKey) || 0;
+      const docStats = breakdownByDoctor.get(docKey) || {
+        cash: 0,
+        regularCard: 0,
+        publicEntities: 0,
+        withdrawals: 0,
+      };
       const rate = shareMap.has(docKey) ? shareMap.get(docKey) : 0.4;
-      const shareVal = revAmount * rate;
+      const shareVal = computeDoctorShareValue({
+        cash: docStats.cash,
+        regularCard: docStats.regularCard,
+        publicEntities: docStats.publicEntities,
+        shareRate: rate,
+      });
       const labKey = `${activeMonthPrefix}__${docKey}`;
       const labTotal = normalizeLabEntry(labFeesByMonthDoctor[labKey]).total;
-      const wVal = withdrawalsByDoctor.get(docKey) || 0;
-      const docSalary = shareVal - labTotal - wVal;
+      const docSalary = shareVal - labTotal - docStats.withdrawals;
       sumSalaries += docSalary;
     }
 
@@ -1343,23 +1359,25 @@ export default function App() {
     );
 
     const cash = rows.reduce((sum, r) => sum + (Number(r.cash_amount) || 0), 0);
-    const card = rows.reduce(
-      (sum, r) =>
-        sum + (Number(r.card_amount) || 0) + (Number(r.unit_amount) || 0),
+    const regularCard = rows.reduce(
+      (sum, r) => sum + (Number(r.card_amount) || 0),
       0
     );
     const publicEntities = rows.reduce(
       (sum, r) => sum + (Number(r.unit_amount) || 0),
       0
     );
+    const card = regularCard + publicEntities;
     const doctorWithdrawals = rows.reduce(
       (sum, r) => sum + (Number(r.withdrawal_amount) || 0),
       0
     );
     const totalRev = cash + card;
-    const shareValue = totalRev * shareRate;
+
+    const publicNetAfterClinicCut = publicEntities * 0.95;
     const shareCash = cash * shareRate;
-    const shareCard = card * shareRate;
+    const shareCard = (regularCard + publicNetAfterClinicCut) * shareRate;
+    const shareValue = shareCash + shareCard;
 
     const labKey = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
     const labEntry = normalizeLabEntry(labFeesByMonthDoctor[labKey]);
@@ -1505,13 +1523,13 @@ export default function App() {
 
   return (
     <div dir="rtl" className="min-h-screen bg-slate-100 text-slate-800 pb-12">
-      <header className="bg-white border-b border-slate-200 px-4 py-3 sticky top-0 z-10 shadow-sm">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      <header className="bg-white border-b border-slate-200 px-4 py-3.5 sticky top-0 z-10 shadow-sm">
+        <div className="max-w-7xl mx-auto flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
             <img
               src="/logo.png"
               alt="شعار العيادة"
-              className="h-16 w-16 object-contain rounded-lg border border-slate-100 shrink-0"
+              className="h-16 w-16 object-contain rounded-lg border border-slate-100 shrink-0 mt-0.5"
             />
             <div className="space-y-0.5 text-xs leading-snug">
               <h1 className="text-sm md:text-base font-bold text-slate-900">
@@ -1529,111 +1547,130 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {isAdmin && (
-              <>
-                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-                  <label className="text-xs font-medium text-slate-600">
-                    الشهر:
-                  </label>
-                  <input
-                    type="month"
-                    value={selectedAdminMonth}
-                    onChange={(e) => setSelectedAdminMonth(e.target.value)}
-                    className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
-                  />
-                </div>
+          {isAdmin ? (
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                <label className="text-xs font-medium text-slate-600">
+                  الشهر:
+                </label>
+                <input
+                  type="month"
+                  value={selectedAdminMonth}
+                  onChange={(e) => setSelectedAdminMonth(e.target.value)}
+                  className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
+                />
+              </div>
 
-                <div className="relative" ref={menuRef}>
-                  <button
-                    type="button"
-                    onClick={() => setIsMenuOpen((prev) => !prev)}
-                    aria-label="قائمة الإدارة"
-                    aria-expanded={isMenuOpen}
-                    className="flex items-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 px-3 py-1.5 rounded-lg font-semibold transition"
+              <div className="relative w-full flex flex-col items-stretch gap-2" ref={menuRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsMenuOpen((prev) => !prev)}
+                  aria-label="القائمة"
+                  aria-expanded={isMenuOpen}
+                  className="w-full flex items-center justify-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 px-3 py-1.5 rounded-lg font-semibold transition"
+                >
+                  <HamburgerIcon />
+                  <span>القائمة</span>
+                </button>
+
+                {isMenuOpen && (
+                  <div
+                    dir="rtl"
+                    className="absolute left-0 top-9 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-30 text-xs"
                   >
-                    <HamburgerIcon />
-                    <span>القائمة</span>
-                  </button>
-
-                  {isMenuOpen && (
-                    <div
-                      dir="rtl"
-                      className="absolute left-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-30 text-xs"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        setNurseAdminMessage({ type: "", text: "" });
+                        setDoctorAdminMessage({ type: "", text: "" });
+                        setIsStaffModalOpen(true);
+                      }}
+                      className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium"
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          setNurseAdminMessage({ type: "", text: "" });
-                          setDoctorAdminMessage({ type: "", text: "" });
-                          setIsStaffModalOpen(true);
-                        }}
-                        className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium flex items-center justify-between"
-                      >
-                        <span>الممرضات والأطباء</span>
-                      </button>
+                      الممرضات والأطباء
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          setRentMessage("");
-                          setRentInput(String(clinicRent));
-                          setIsRentModalOpen(true);
-                        }}
-                        className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium flex items-center justify-between"
-                      >
-                        <span>تعديل إيجار العيادة</span>
-                      </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        setRentMessage("");
+                        setRentInput(String(clinicRent));
+                        setIsRentModalOpen(true);
+                      }}
+                      className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium"
+                    >
+                      تعديل إيجار العيادة
+                    </button>
 
-                      <div className="my-1 border-t border-slate-100" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        setPasswordMessage({ type: "", text: "" });
+                        setIsPasswordModalOpen(true);
+                      }}
+                      className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-teal-800 font-medium"
+                    >
+                      تغيير كلمة السر
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          setAdminTab("overview");
-                        }}
-                        className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
-                      >
-                        الملخص والتقارير والسجلات
-                      </button>
+                    <div className="my-1 border-t border-slate-100" />
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMenuOpen(false);
-                          setAdminTab("operations");
-                        }}
-                        className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
-                      >
-                        إضافة إيراد / مصروف / سحب
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        setAdminTab("overview");
+                      }}
+                      className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
+                    >
+                      الملخص والتقارير والسجلات
+                    </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setPasswordMessage({ type: "", text: "" });
-                setIsPasswordModalOpen(true);
-              }}
-              className="text-xs bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 rounded-lg font-medium"
-            >
-              تغيير كلمة السر
-            </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        setAdminTab("operations");
+                      }}
+                      className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
+                    >
+                      إضافة إيراد / مصروف / سحب
+                    </button>
+                  </div>
+                )}
 
-            <button
-              onClick={handleLogout}
-              className="text-xs bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg font-medium"
-            >
-              تسجيل خروج
-            </button>
-          </div>
+                <button
+                  onClick={handleLogout}
+                  className="w-full text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-lg font-medium transition"
+                >
+                  تسجيل خروج
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setPasswordMessage({ type: "", text: "" });
+                  setIsPasswordModalOpen(true);
+                }}
+                className="text-xs bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 rounded-lg font-medium"
+              >
+                تغيير كلمة السر
+              </button>
+
+              <button
+                onClick={handleLogout}
+                className="text-xs bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg font-medium"
+              >
+                تسجيل خروج
+              </button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -2084,7 +2121,7 @@ export default function App() {
                   {formatNumber(totalDoctorsSalaries)}
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
-                  مضافة إلى مصاريف العيادة
+                  الجهات العامة بعد خصم 5% للعيادة ثم نسبة الطبيب من 95%
                 </p>
               </div>
 
@@ -2499,7 +2536,7 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
-                    جهات عامة (تُضاف إلى البطاقة)
+                    جهات عامة (تُضاف إلى البطاقة؛ 5% للعيادة ونسبة الطبيب من 95%)
                   </label>
                   <input
                     type="number"
@@ -2767,7 +2804,7 @@ export default function App() {
 
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">
-                      جهات عامة (تُضاف إلى البطاقة)
+                      جهات عامة (تُضاف إلى البطاقة؛ 5% للعيادة ونسبة الطبيب من 95%)
                     </label>
                     <input
                       type="number"
