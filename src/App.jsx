@@ -1,31 +1,24 @@
 import React, { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
-// تهيئة عميل Supabase من متغيرات البيئة في Vercel
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-// ==========================================
-// إعدادات الجداول ورموز الدخول (عدّلها إذا اختلفت في قاعدتك)
-// ==========================================
 const PINS = {
-  ADMIN: "1234", // رمز المدير / الطبيب (يرى كل الأرباح والنسب)
-  NURSE: "0000", // رمز الممرضة (تضيف وتعدل الإيرادات فقط بدون رؤية الأرباح)
+  ADMIN: "1234",
+  NURSE: "0000",
 };
 
 const TABLES = {
-  REVENUES: "revenues", // جدول الإيرادات اليومية
-  EXPENSES: "expenses", // جدول المصروفات
-  NURSE_WITHDRAWALS: "nurse_withdrawals", // جدول سحوبات التمريض
-  DOCTORS: "doctors", // جدول الأطباء (اختياري)
+  REVENUES: "revenues",
+  EXPENSES: "expenses",
+  NURSE_WITHDRAWALS: "nurse_withdrawals",
+  DOCTORS: "doctors",
 };
 
 const DEFAULT_DOCTORS = ["طاهر بن عياد"];
 
-// ==========================================
-// دالة حساب التاريخ المحاسبي (اليوم يبدأ 9:00 صباحاً)
-// ==========================================
 function getClinicAccountingDate(now = new Date()) {
   const adjusted = new Date(now);
   if (adjusted.getHours() < 9) {
@@ -38,7 +31,6 @@ function getClinicAccountingDate(now = new Date()) {
 }
 
 export default function App() {
-  // حالة تسجيل الدخول والدور
   const [role, setRole] = useState(() => localStorage.getItem("clinic_role") || "");
   const [staffName, setStaffName] = useState(
     () => localStorage.getItem("clinic_staff") || "أمل"
@@ -46,20 +38,17 @@ export default function App() {
   const [pinInput, setPinInput] = useState("");
   const [loginError, setLoginError] = useState("");
 
-  // التاريخ المحاسبي والشهر الحالي
   const [accountingDate, setAccountingDate] = useState(() =>
     getClinicAccountingDate()
   );
-  const currentMonthPrefix = accountingDate.slice(0, 7); // YYYY-MM
+  const currentMonthPrefix = accountingDate.slice(0, 7);
 
-  // البيانات المسترجعة من Supabase
   const [doctors, setDoctors] = useState(DEFAULT_DOCTORS);
   const [revenues, setRevenues] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [nurseWithdrawals, setNurseWithdrawals] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  // حالة نموذج الإيراد (يدعم الإضافة والتعديل)
   const [editingRevenueId, setEditingRevenueId] = useState(null);
   const [revForm, setRevForm] = useState({
     doctor_name: DEFAULT_DOCTORS[0],
@@ -70,14 +59,12 @@ export default function App() {
     notes: "",
   });
 
-  // حالة نموذج سحب الممرضة (ضمن نفس الواجهة)
   const [nurseWithdrawalForm, setNurseWithdrawalForm] = useState({
     nurse_name: "أمل",
     amount: "",
     notes: "",
   });
 
-  // حالة نموذج المصروفات (ضمن نفس الواجهة)
   const [expenseForm, setExpenseForm] = useState({
     title: "",
     amount: "",
@@ -87,7 +74,6 @@ export default function App() {
   const isNurse = role === "nurse";
   const isAdmin = role === "admin";
 
-  // تحديث التاريخ تلقائياً كل دقيقة لضمان الانتقال الدقيق عند الساعة 9:00 صباحاً
   useEffect(() => {
     const timer = setInterval(() => {
       const latestDate = getClinicAccountingDate();
@@ -96,7 +82,6 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // جلب البيانات عند تسجيل الدخول أو تغير الشهر
   useEffect(() => {
     if (!role) return;
     fetchAllData();
@@ -105,7 +90,6 @@ export default function App() {
   async function fetchAllData() {
     setLoading(true);
     try {
-      // جلب الأطباء إن وجد الجدول
       const { data: docData } = await supabase
         .from(TABLES.DOCTORS)
         .select("name");
@@ -118,7 +102,6 @@ export default function App() {
         }));
       }
 
-      // جلب إيرادات الشهر
       const { data: revData, error: revErr } = await supabase
         .from(TABLES.REVENUES)
         .select("*")
@@ -129,7 +112,6 @@ export default function App() {
 
       if (!revErr && revData) setRevenues(revData);
 
-      // جلب المصروفات والسحوبات للمدير فقط
       if (isAdmin) {
         const { data: expData } = await supabase
           .from(TABLES.EXPENSES)
@@ -152,7 +134,6 @@ export default function App() {
     }
   }
 
-  // تسجيل الدخول برمز PIN
   function handleLogin(e) {
     e.preventDefault();
     if (pinInput === PINS.ADMIN) {
@@ -176,5 +157,630 @@ export default function App() {
     localStorage.removeItem("clinic_role");
   }
 
-  // حفظ أو تعديل إيراد الطبيب
-  async function handleSaveRevenue(e
+  async function handleSaveRevenue(e) {
+    e.preventDefault();
+    const effectiveDate = isNurse ? getClinicAccountingDate() : accountingDate;
+
+    const payload = {
+      date: effectiveDate,
+      doctor_name: revForm.doctor_name,
+      cash: Number(revForm.cash) || 0,
+      card: Number(revForm.card) || 0,
+      units: Number(revForm.units) || 0,
+      doctor_withdrawal: Number(revForm.doctor_withdrawal) || 0,
+      notes: revForm.notes.trim(),
+      created_by: staffName,
+    };
+
+    if (editingRevenueId) {
+      const { error } = await supabase
+        .from(TABLES.REVENUES)
+        .update({
+          doctor_name: payload.doctor_name,
+          cash: payload.cash,
+          card: payload.card,
+          units: payload.units,
+          doctor_withdrawal: payload.doctor_withdrawal,
+          notes: payload.notes,
+        })
+        .eq("id", editingRevenueId);
+
+      if (error) {
+        alert("حدث خطأ أثناء تعديل الإيراد: " + error.message);
+        return;
+      }
+      setEditingRevenueId(null);
+    } else {
+      const { error } = await supabase.from(TABLES.REVENUES).insert([payload]);
+      if (error) {
+        alert("حدث خطأ أثناء حفظ الإيراد: " + error.message);
+        return;
+      }
+    }
+
+    setRevForm({
+      doctor_name: doctors[0] || DEFAULT_DOCTORS[0],
+      cash: "",
+      card: "",
+      units: "",
+      doctor_withdrawal: "",
+      notes: "",
+    });
+    fetchAllData();
+  }
+
+  function startEditRevenue(row) {
+    setEditingRevenueId(row.id);
+    setRevForm({
+      doctor_name: row.doctor_name || doctors[0],
+      cash: row.cash ?? "",
+      card: row.card ?? "",
+      units: row.units ?? "",
+      doctor_withdrawal: row.doctor_withdrawal ?? "",
+      notes: row.notes || "",
+    });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelEditRevenue() {
+    setEditingRevenueId(null);
+    setRevForm({
+      doctor_name: doctors[0] || DEFAULT_DOCTORS[0],
+      cash: "",
+      card: "",
+      units: "",
+      doctor_withdrawal: "",
+      notes: "",
+    });
+  }
+
+  async function handleSaveNurseWithdrawal(e) {
+    e.preventDefault();
+    const amount = Number(nurseWithdrawalForm.amount);
+    if (!amount || amount <= 0) return;
+
+    const effectiveDate = isNurse ? getClinicAccountingDate() : accountingDate;
+    const { error } = await supabase.from(TABLES.NURSE_WITHDRAWALS).insert([
+      {
+        date: effectiveDate,
+        nurse_name: nurseWithdrawalForm.nurse_name || staffName,
+        amount,
+        notes: nurseWithdrawalForm.notes.trim(),
+        created_by: staffName,
+      },
+    ]);
+
+    if (error) {
+      alert("خطأ في تسجيل سحب التمريض: " + error.message);
+      return;
+    }
+
+    setNurseWithdrawalForm({
+      nurse_name: staffName || "أمل",
+      amount: "",
+      notes: "",
+    });
+    alert("تم تسجيل سحب التمريض بنجاح");
+    if (isAdmin) fetchAllData();
+  }
+
+  async function handleSaveExpense(e) {
+    e.preventDefault();
+    const amount = Number(expenseForm.amount);
+    if (!expenseForm.title.trim() || !amount || amount <= 0) return;
+
+    const effectiveDate = isNurse ? getClinicAccountingDate() : accountingDate;
+    const { error } = await supabase.from(TABLES.EXPENSES).insert([
+      {
+        date: effectiveDate,
+        title: expenseForm.title.trim(),
+        amount,
+        notes: expenseForm.notes.trim(),
+        created_by: staffName,
+      },
+    ]);
+
+    if (error) {
+      alert("خطأ في تسجيل المصروف: " + error.message);
+      return;
+    }
+
+    setExpenseForm({ title: "", amount: "", notes: "" });
+    alert("تم تسجيل المصروف بنجاح");
+    if (isAdmin) fetchAllData();
+  }
+
+  const totalCash = revenues.reduce((acc, r) => acc + (Number(r.cash) || 0), 0);
+  const totalCard = revenues.reduce((acc, r) => acc + (Number(r.card) || 0), 0);
+  const totalMonthRevenue = totalCash + totalCard;
+  const doctorsShare = totalMonthRevenue * 0.4;
+  const totalExpenses = expenses.reduce(
+    (acc, x) => acc + (Number(x.amount) || 0),
+    0
+  );
+  const totalNurseWithdrawals = nurseWithdrawals.reduce(
+    (acc, w) => acc + (Number(w.amount) || 0),
+    0
+  );
+  const netClinicProfit =
+    totalMonthRevenue - doctorsShare - totalExpenses - totalNurseWithdrawals;
+
+  if (!role) {
+    return (
+      <div
+        dir="rtl"
+        className="min-h-screen bg-slate-100 flex items-center justify-center p-4"
+      >
+        <form
+          onSubmit={handleLogin}
+          className="bg-white rounded-2xl shadow-lg p-6 w-full max-w-sm space-y-4 border border-slate-200"
+        >
+          <div className="flex flex-col items-center text-center space-y-2">
+            <img
+              src="/logo.png"
+              alt="شعار العيادة"
+              className="h-20 w-20 object-contain rounded-xl"
+            />
+            <h1 className="text-xl font-bold text-slate-800">
+              نظام إدارة عيادة الأسنان
+            </h1>
+            <p className="text-xs text-slate-500">
+              اليوم المحاسبي الحالي: {getClinicAccountingDate()}
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              اسم المدخل
+            </label>
+            <input
+              type="text"
+              value={staffName}
+              onChange={(e) => setStaffName(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              placeholder="مثال: أمل"
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              رمز الدخول (PIN)
+            </label>
+            <input
+              type="password"
+              inputMode="numeric"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-center tracking-widest text-lg"
+              placeholder="••••"
+              required
+            />
+          </div>
+
+          {loginError && (
+            <p className="text-xs text-red-600 text-center">{loginError}</p>
+          )}
+
+          <button
+            type="submit"
+            className="w-full bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2.5 rounded-lg transition"
+          >
+            دخول
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div dir="rtl" className="min-h-screen bg-slate-100 text-slate-800 pb-12">
+      <header className="bg-white border-b border-slate-200 px-4 py-3 sticky top-0 z-10 shadow-sm">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo.png"
+              alt="شعار العيادة"
+              className="h-11 w-11 object-contain rounded-lg border border-slate-100"
+            />
+            <div>
+              <h1 className="text-base md:text-lg font-bold text-slate-900">
+                نظام إدارة عيادة الأسنان
+              </h1>
+              <p className="text-xs text-slate-500">
+                {staffName} ({isNurse ? "صلاحية التمريض" : "صلاحية الإدارة"}) •
+                التاريخ المحاسبي: <strong>{accountingDate}</strong>
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleLogout}
+            className="text-xs bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg font-medium"
+          >
+            تسجيل خروج
+          </button>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 pt-6 space-y-6">
+        {isAdmin && (
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <p className="text-xs text-slate-500">إجمالي إيرادات الشهر</p>
+              <p className="text-2xl font-bold text-slate-900 mt-1">
+                {totalMonthRevenue.toLocaleString()}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                نقدي: {totalCash} | بطاقة: {totalCard}
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <p className="text-xs text-slate-500">نسب الأطباء (40%)</p>
+              <p className="text-2xl font-bold text-sky-700 mt-1">
+                {doctorsShare.toLocaleString()}
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <p className="text-xs text-slate-500">
+                المصروفات + سحوبات التمريض
+              </p>
+              <p className="text-2xl font-bold text-amber-700 mt-1">
+                {(totalExpenses + totalNurseWithdrawals).toLocaleString()}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                مصروفات: {totalExpenses} | تمريض: {totalNurseWithdrawals}
+              </p>
+            </div>
+
+            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <p className="text-xs text-slate-500">صافي ربح العيادة التقديري</p>
+              <p
+                className={`text-2xl font-bold mt-1 ${
+                  netClinicProfit >= 0 ? "text-emerald-700" : "text-rose-600"
+                }`}
+              >
+                {netClinicProfit.toLocaleString()}
+              </p>
+            </div>
+          </section>
+        )}
+
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-bold text-slate-800">
+                {editingRevenueId
+                  ? "تعديل سجل إيراد الطبيب"
+                  : "تسجيل إيراد يومي للطبيب"}
+              </h2>
+              <span className="text-xs bg-teal-50 text-teal-800 px-2.5 py-1 rounded-md border border-teal-200">
+                يبدأ اليوم الساعة 9:00 صباحاً
+              </span>
+            </div>
+
+            <form
+              onSubmit={handleSaveRevenue}
+              className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+            >
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  التاريخ المحاسبي (تلقائي)
+                </label>
+                <input
+                  type="date"
+                  value={accountingDate}
+                  disabled={isNurse}
+                  onChange={(e) => {
+                    if (!isNurse) setAccountingDate(e.target.value);
+                  }}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-slate-100 text-slate-700 disabled:cursor-not-allowed"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  الطبيب
+                </label>
+                <select
+                  value={revForm.doctor_name}
+                  onChange={(e) =>
+                    setRevForm({ ...revForm, doctor_name: e.target.value })
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                >
+                  {doctors.map((doc) => (
+                    <option key={doc} value={doc}>
+                      {doc}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  نقدي (Cash)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={revForm.cash}
+                  onChange={(e) =>
+                    setRevForm({ ...revForm, cash: e.target.value })
+                  }
+                  placeholder="0"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  بطاقة (Card)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={revForm.card}
+                  onChange={(e) =>
+                    setRevForm({ ...revForm, card: e.target.value })
+                  }
+                  placeholder="0"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  الوحدات (Units)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={revForm.units}
+                  onChange={(e) =>
+                    setRevForm({ ...revForm, units: e.target.value })
+                  }
+                  placeholder="0"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  مسحوبات الطبيب
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={revForm.doctor_withdrawal}
+                  onChange={(e) =>
+                    setRevForm({
+                      ...revForm,
+                      doctor_withdrawal: e.target.value,
+                    })
+                  }
+                  placeholder="0"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  ملاحظات
+                </label>
+                <input
+                  type="text"
+                  value={revForm.notes}
+                  onChange={(e) =>
+                    setRevForm({ ...revForm, notes: e.target.value })
+                  }
+                  placeholder="اختياري..."
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2 flex gap-2">
+                <button
+                  type="submit"
+                  className="flex-1 bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2.5 rounded-lg text-sm transition"
+                >
+                  {editingRevenueId ? "حفظ التعديل" : "حفظ الإيراد"}
+                </button>
+                {editingRevenueId && (
+                  <button
+                    type="button"
+                    onClick={cancelEditRevenue}
+                    className="px-4 bg-slate-200 hover:bg-slate-300 text-slate-800 font-medium py-2.5 rounded-lg text-sm"
+                  >
+                    إلغاء
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <div className="space-y-5">
+            <form
+              onSubmit={handleSaveNurseWithdrawal}
+              className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
+            >
+              <h3 className="text-sm font-bold text-slate-800">
+                تسجيل سحب الممرضة
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={nurseWithdrawalForm.nurse_name}
+                  onChange={(e) =>
+                    setNurseWithdrawalForm({
+                      ...nurseWithdrawalForm,
+                      nurse_name: e.target.value,
+                    })
+                  }
+                  placeholder="اسم الممرضة"
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  required
+                />
+                <input
+                  type="number"
+                  min="1"
+                  step="any"
+                  value={nurseWithdrawalForm.amount}
+                  onChange={(e) =>
+                    setNurseWithdrawalForm({
+                      ...nurseWithdrawalForm,
+                      amount: e.target.value,
+                    })
+                  }
+                  placeholder="المبلغ"
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  required
+                />
+              </div>
+              <input
+                type="text"
+                value={nurseWithdrawalForm.notes}
+                onChange={(e) =>
+                  setNurseWithdrawalForm({
+                    ...nurseWithdrawalForm,
+                    notes: e.target.value,
+                  })
+                }
+                placeholder="ملاحظة (اختياري)"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg text-xs transition"
+              >
+                حفظ سحب الممرضة
+              </button>
+            </form>
+
+            <form
+              onSubmit={handleSaveExpense}
+              className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
+            >
+              <h3 className="text-sm font-bold text-slate-800">
+                تسجيل مصروف للعيادة
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={expenseForm.title}
+                  onChange={(e) =>
+                    setExpenseForm({ ...expenseForm, title: e.target.value })
+                  }
+                  placeholder="بيان المصروف"
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  required
+                />
+                <input
+                  type="number"
+                  min="1"
+                  step="any"
+                  value={expenseForm.amount}
+                  onChange={(e) =>
+                    setExpenseForm({ ...expenseForm, amount: e.target.value })
+                  }
+                  placeholder="المبلغ"
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  required
+                />
+              </div>
+              <input
+                type="text"
+                value={expenseForm.notes}
+                onChange={(e) =>
+                  setExpenseForm({ ...expenseForm, notes: e.target.value })
+                }
+                placeholder="تفاصيل إضافية (اختياري)"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2 rounded-lg text-xs transition"
+              >
+                حفظ المصروف
+              </button>
+            </form>
+          </div>
+        </section>
+
+        <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-base font-bold text-slate-800">
+              سجل الإيرادات ({currentMonthPrefix})
+            </h2>
+            {loading && (
+              <span className="text-xs text-slate-400">جاري التحديث...</span>
+            )}
+          </div>
+
+          <table className="w-full text-right text-sm border-collapse">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-500 text-xs">
+                <th className="py-2.5 px-3">التاريخ</th>
+                <th className="py-2.5 px-3">الطبيب</th>
+                <th className="py-2.5 px-3">نقدي</th>
+                <th className="py-2.5 px-3">بطاقة</th>
+                <th className="py-2.5 px-3">الوحدات</th>
+                <th className="py-2.5 px-3">مسحوبات الطبيب</th>
+                <th className="py-2.5 px-3">المدخل</th>
+                <th className="py-2.5 px-3">إجراء</th>
+              </tr>
+            </thead>
+            <tbody>
+              {revenues.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="text-center py-6 text-slate-400 text-xs"
+                  >
+                    لا توجد إيرادات مسجلة لهذا الشهر بعد.
+                  </td>
+                </tr>
+              ) : (
+                revenues.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="border-b border-slate-100 hover:bg-slate-50"
+                  >
+                    <td className="py-2.5 px-3">{row.date}</td>
+                    <td className="py-2.5 px-3 font-medium">
+                      {row.doctor_name}
+                    </td>
+                    <td className="py-2.5 px-3">{row.cash || 0}</td>
+                    <td className="py-2.5 px-3">{row.card || 0}</td>
+                    <td className="py-2.5 px-3">{row.units || 0}</td>
+                    <td className="py-2.5 px-3">
+                      {row.doctor_withdrawal || 0}
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-500">
+                      {row.created_by || "-"}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <button
+                        type="button"
+                        onClick={() => startEditRevenue(row)}
+                        className="text-xs bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-md font-medium"
+                      >
+                        تعديل
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </section>
+      </main>
+    </div>
+  );
+}
