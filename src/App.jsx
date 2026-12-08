@@ -16,20 +16,24 @@ const INITIAL_NURSES = [
   { name: "نور", pin: DEFAULT_NURSE_PIN, active: true },
 ];
 
+const REMOVED_DEFAULT_DOCTORS = [
+  "الحسين برنوس",
+  "إبتهال الجنايري",
+  "ابتسام الجنايري",
+];
+
 const INITIAL_DOCTORS = [
   { id: null, name: "طاهر بن عياد", sharePercent: 40 },
   { id: null, name: "أحمد الساعدي", sharePercent: 40 },
-  { id: null, name: "الحسين برنوس", sharePercent: 40 },
   { id: null, name: "عمر بن حاتم", sharePercent: 40 },
   { id: null, name: "أحمد الزيات", sharePercent: 40 },
-  { id: null, name: "إبتهال الجنايري", sharePercent: 40 },
   { id: null, name: "تسنيم", sharePercent: 40 },
 ];
 
 const NURSES_STORAGE_KEY = "clinic_nurses_v2";
 const DELETED_NURSES_STORAGE_KEY = "clinic_deleted_nurses_v2";
-const DOCTORS_STORAGE_KEY = "clinic_doctors_v2";
-const DELETED_DOCTORS_STORAGE_KEY = "clinic_deleted_doctors_v2";
+const DOCTORS_STORAGE_KEY = "clinic_doctors_v3";
+const DELETED_DOCTORS_STORAGE_KEY = "clinic_deleted_doctors_v3";
 
 const TABLES = {
   REVENUES: "revenues",
@@ -41,12 +45,19 @@ const TABLES = {
 function normalizeArabicName(name = "") {
   return name
     .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
+    .replace(/[إأآا]/g, "ا")
+    .replace(/ى/g, "ي")
     .replace(/\s+/g, " ")
     .trim();
 }
 
 function isAdminUser(name = "") {
   return normalizeArabicName(name) === normalizeArabicName(ADMIN_NAME);
+}
+
+function isRemovedDefaultDoctor(name = "") {
+  const norm = normalizeArabicName(name);
+  return REMOVED_DEFAULT_DOCTORS.some((x) => normalizeArabicName(x) === norm);
 }
 
 function loadNurses() {
@@ -76,30 +87,52 @@ function loadDeletedNurses() {
   }
 }
 
+function loadDeletedDoctors() {
+  try {
+    const raw = localStorage.getItem(DELETED_DOCTORS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    const base = Array.isArray(parsed) ? parsed : [];
+    const merged = [...base];
+    for (const rem of REMOVED_DEFAULT_DOCTORS) {
+      if (
+        !merged.some((m) => normalizeArabicName(m) === normalizeArabicName(rem))
+      ) {
+        merged.push(rem);
+      }
+    }
+    return merged;
+  } catch {
+    return [...REMOVED_DEFAULT_DOCTORS];
+  }
+}
+
 function loadDoctors() {
+  const deletedList = loadDeletedDoctors();
   try {
     const raw = localStorage.getItem(DOCTORS_STORAGE_KEY);
     if (!raw) return INITIAL_DOCTORS;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_DOCTORS;
-    return parsed.map((d) => ({
-      id: d.id || null,
-      name: normalizeArabicName(d.name || d.doctor_name || "طبيب"),
-      sharePercent: Number(d.sharePercent ?? d.share_percent ?? 40) || 40,
-    }));
+    const cleaned = parsed
+      .map((d) => ({
+        id: d.id || null,
+        name: (d.name || d.doctor_name || "طبيب")
+          .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
+          .replace(/\s+/g, " ")
+          .trim(),
+        sharePercent: Number(d.sharePercent ?? d.share_percent ?? 40) || 40,
+      }))
+      .filter(
+        (d) =>
+          d.name &&
+          !isRemovedDefaultDoctor(d.name) &&
+          !deletedList.some(
+            (del) => normalizeArabicName(del) === normalizeArabicName(d.name)
+          )
+      );
+    return cleaned.length > 0 ? cleaned : INITIAL_DOCTORS;
   } catch {
     return INITIAL_DOCTORS;
-  }
-}
-
-function loadDeletedDoctors() {
-  try {
-    const raw = localStorage.getItem(DELETED_DOCTORS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
   }
 }
 
@@ -128,8 +161,10 @@ function getMonthDateRange(monthPrefix) {
 export default function App() {
   const [nurses, setNurses] = useState(() => loadNurses());
   const [deletedNurses, setDeletedNurses] = useState(() => loadDeletedNurses());
-  const [doctors, setDoctors] = useState(() => loadDoctors());
   const [deletedDoctors, setDeletedDoctors] = useState(() => loadDeletedDoctors());
+  const [doctors, setDoctors] = useState(() => loadDoctors());
+
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
   const [role, setRole] = useState(() => {
     const savedRole = localStorage.getItem("clinic_role") || "";
@@ -226,7 +261,8 @@ export default function App() {
     } else if (
       selectedDoctorReport &&
       !doctors.some(
-        (d) => normalizeArabicName(d.name) === normalizeArabicName(selectedDoctorReport)
+        (d) =>
+          normalizeArabicName(d.name) === normalizeArabicName(selectedDoctorReport)
       )
     ) {
       setSelectedDoctorReport(doctors[0]?.name || "");
@@ -245,15 +281,15 @@ export default function App() {
   }, [deletedNurses]);
 
   useEffect(() => {
-    localStorage.setItem(DOCTORS_STORAGE_KEY, JSON.stringify(doctors));
-  }, [doctors]);
-
-  useEffect(() => {
     localStorage.setItem(
       DELETED_DOCTORS_STORAGE_KEY,
       JSON.stringify(deletedDoctors)
     );
   }, [deletedDoctors]);
+
+  useEffect(() => {
+    localStorage.setItem(DOCTORS_STORAGE_KEY, JSON.stringify(doctors));
+  }, [doctors]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -279,12 +315,16 @@ export default function App() {
         const dbMapped = docData
           .map((d) => ({
             id: d.id || null,
-            name: normalizeArabicName(d.name || d.doctor_name || "طبيب"),
+            name: (d.name || d.doctor_name || "طبيب")
+              .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
+              .replace(/\s+/g, " ")
+              .trim(),
             sharePercent: Number(d.share_percent ?? d.sharePercent ?? 40) || 40,
           }))
           .filter(
             (d) =>
               d.name &&
+              !isRemovedDefaultDoctor(d.name) &&
               !deletedDoctors.some(
                 (del) => normalizeArabicName(del) === normalizeArabicName(d.name)
               )
@@ -293,10 +333,12 @@ export default function App() {
         setDoctors((prev) => {
           const merged = [...dbMapped];
           for (const localDoc of prev) {
-            const isDel = deletedDoctors.some(
-              (del) =>
-                normalizeArabicName(del) === normalizeArabicName(localDoc.name)
-            );
+            const isDel =
+              isRemovedDefaultDoctor(localDoc.name) ||
+              deletedDoctors.some(
+                (del) =>
+                  normalizeArabicName(del) === normalizeArabicName(localDoc.name)
+              );
             const exists = merged.some(
               (m) =>
                 normalizeArabicName(m.name) === normalizeArabicName(localDoc.name)
@@ -450,6 +492,7 @@ export default function App() {
     setRole("");
     setPinInput("");
     setEditingRevenueId(null);
+    setIsPasswordModalOpen(false);
     setPasswordMessage({ type: "", text: "" });
     localStorage.removeItem("clinic_role");
   }
@@ -548,7 +591,9 @@ export default function App() {
     }
 
     setDeletedNurses((prev) =>
-      prev.filter((dn) => normalizeArabicName(dn) !== normalizeArabicName(cleanName))
+      prev.filter(
+        (dn) => normalizeArabicName(dn) !== normalizeArabicName(cleanName)
+      )
     );
 
     setNurses((prev) => [
@@ -580,7 +625,9 @@ export default function App() {
   function handleDeleteNurse(nurseName) {
     setNurseAdminMessage({ type: "", text: "" });
     setNurses((prev) =>
-      prev.filter((n) => normalizeArabicName(n.name) !== normalizeArabicName(nurseName))
+      prev.filter(
+        (n) => normalizeArabicName(n.name) !== normalizeArabicName(nurseName)
+      )
     );
     setDeletedNurses((prev) => {
       const already = prev.some(
@@ -598,7 +645,10 @@ export default function App() {
     e.preventDefault();
     setDoctorAdminMessage({ type: "", text: "" });
 
-    const cleanName = normalizeArabicName(newDoctorForm.name);
+    const cleanName = newDoctorForm.name
+      .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
     const shareVal = Number(newDoctorForm.sharePercent);
 
     if (!cleanName) return;
@@ -622,7 +672,9 @@ export default function App() {
     }
 
     setDeletedDoctors((prev) =>
-      prev.filter((dd) => normalizeArabicName(dd) !== normalizeArabicName(cleanName))
+      prev.filter(
+        (dd) => normalizeArabicName(dd) !== normalizeArabicName(cleanName)
+      )
     );
 
     const newDoc = { id: null, name: cleanName, sharePercent: shareVal };
@@ -741,8 +793,12 @@ export default function App() {
 
   function startEditRevenue(row) {
     setEditingRevenueId(row.id);
+    const cleanDoc = (row.doctor_name || "")
+      .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
     setRevForm({
-      doctor_name: normalizeArabicName(row.doctor_name) || doctors[0]?.name || "",
+      doctor_name: cleanDoc || doctors[0]?.name || "",
       cash_amount: row.cash_amount ?? "",
       card_amount: row.card_amount ?? "",
       unit_amount: row.unit_amount ?? "",
@@ -1035,6 +1091,19 @@ export default function App() {
               </div>
             )}
 
+            {isNurse && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPasswordMessage({ type: "", text: "" });
+                  setIsPasswordModalOpen(true);
+                }}
+                className="text-xs bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 rounded-lg font-medium"
+              >
+                تغيير كلمة السر
+              </button>
+            )}
+
             <button
               onClick={handleLogout}
               className="text-xs bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg font-medium"
@@ -1044,6 +1113,119 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {isNurse && isPasswordModalOpen && (
+        <div
+          dir="rtl"
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold text-slate-900">
+                تغيير كلمة السر الخاصة بي ({staffName})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsPasswordModalOpen(false)}
+                className="text-xs text-slate-500 hover:text-slate-800 px-2 py-1 rounded"
+              >
+                إغلاق
+              </button>
+            </div>
+
+            <form onSubmit={handleChangeNursePassword} className="space-y-3">
+              <div>
+                <label className="block text-xs text-slate-600 mb-1">
+                  كلمة السر الحالية
+                </label>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  value={passwordForm.currentPin}
+                  onChange={(e) =>
+                    setPasswordForm({
+                      ...passwordForm,
+                      currentPin: e.target.value,
+                    })
+                  }
+                  placeholder="كلمة السر الحالية"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs text-slate-600 mb-1">
+                    كلمة السر الجديدة
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    value={passwordForm.newPin}
+                    onChange={(e) =>
+                      setPasswordForm({
+                        ...passwordForm,
+                        newPin: e.target.value,
+                      })
+                    }
+                    placeholder="الجديدة"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-600 mb-1">
+                    تأكيد الجديدة
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    value={passwordForm.confirmPin}
+                    onChange={(e) =>
+                      setPasswordForm({
+                        ...passwordForm,
+                        confirmPin: e.target.value,
+                      })
+                    }
+                    placeholder="تأكيد الجديدة"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    required
+                  />
+                </div>
+              </div>
+
+              {passwordMessage.text && (
+                <p
+                  className={`text-xs ${
+                    passwordMessage.type === "success"
+                      ? "text-emerald-700"
+                      : "text-rose-600"
+                  }`}
+                >
+                  {passwordMessage.text}
+                </p>
+              )}
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="submit"
+                  className="flex-1 bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-xs transition"
+                >
+                  حفظ كلمة السر الجديدة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPasswordModalOpen(false)}
+                  className="px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <main className="max-w-7xl mx-auto px-4 pt-6 space-y-6">
         {isAdmin && (
@@ -1633,78 +1815,6 @@ export default function App() {
                 حفظ المصروف
               </button>
             </form>
-
-            {isNurse && (
-              <form
-                onSubmit={handleChangeNursePassword}
-                className="bg-white p-4 rounded-xl border border-teal-200 shadow-sm space-y-3"
-              >
-                <h3 className="text-sm font-bold text-teal-900">
-                  تغيير كلمة السر الخاصة بي ({staffName})
-                </h3>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  value={passwordForm.currentPin}
-                  onChange={(e) =>
-                    setPasswordForm({
-                      ...passwordForm,
-                      currentPin: e.target.value,
-                    })
-                  }
-                  placeholder="كلمة السر الحالية"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  required
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    value={passwordForm.newPin}
-                    onChange={(e) =>
-                      setPasswordForm({
-                        ...passwordForm,
-                        newPin: e.target.value,
-                      })
-                    }
-                    placeholder="كلمة السر الجديدة"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                    required
-                  />
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    value={passwordForm.confirmPin}
-                    onChange={(e) =>
-                      setPasswordForm({
-                        ...passwordForm,
-                        confirmPin: e.target.value,
-                      })
-                    }
-                    placeholder="تأكيد الجديدة"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                    required
-                  />
-                </div>
-                {passwordMessage.text && (
-                  <p
-                    className={`text-xs ${
-                      passwordMessage.type === "success"
-                        ? "text-emerald-700"
-                        : "text-rose-600"
-                    }`}
-                  >
-                    {passwordMessage.text}
-                  </p>
-                )}
-                <button
-                  type="submit"
-                  className="w-full bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-xs transition"
-                >
-                  تحديث كلمة السر
-                </button>
-              </form>
-            )}
           </div>
         </section>
 
@@ -1753,7 +1863,10 @@ export default function App() {
                   >
                     <td className="py-2.5 px-3">{row.accounting_date}</td>
                     <td className="py-2.5 px-3 font-medium">
-                      {normalizeArabicName(row.doctor_name)}
+                      {(row.doctor_name || "")
+                        .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
+                        .replace(/\s+/g, " ")
+                        .trim()}
                     </td>
                     <td className="py-2.5 px-3">{row.cash_amount || 0}</td>
                     <td className="py-2.5 px-3">{row.card_amount || 0}</td>
