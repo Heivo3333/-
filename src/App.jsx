@@ -512,7 +512,10 @@ export default function App() {
           .maybeSingle();
 
         if (!settingsErr && settingsRow) {
-          if (settingsRow.clinic_rent !== undefined && settingsRow.clinic_rent !== null) {
+          if (
+            settingsRow.clinic_rent !== undefined &&
+            settingsRow.clinic_rent !== null
+          ) {
             const dbRent = Number(settingsRow.clinic_rent) || 0;
             setClinicRent(dbRent);
             setRentInput(String(dbRent));
@@ -1155,22 +1158,50 @@ export default function App() {
   );
   const totalMonthRevenue = totalCash + totalCard;
 
-  const doctorsShare = useMemo(() => {
+  const totalDoctorsSalaries = useMemo(() => {
     const shareMap = new Map();
+    const revByDoctor = new Map();
+    const withdrawalsByDoctor = new Map();
+
     for (const d of doctors) {
       shareMap.set(
         normalizeArabicName(d.name),
         Number(d.sharePercent ?? 40) / 100
       );
     }
-    return revenues.reduce((acc, r) => {
+
+    for (const r of revenues) {
       const docKey = normalizeArabicName(r.doctor_name || "");
       const revAmount =
         (Number(r.cash_amount) || 0) + (Number(r.card_amount) || 0);
+      const wAmount = Number(r.withdrawal_amount) || 0;
+      revByDoctor.set(docKey, (revByDoctor.get(docKey) || 0) + revAmount);
+      withdrawalsByDoctor.set(
+        docKey,
+        (withdrawalsByDoctor.get(docKey) || 0) + wAmount
+      );
+    }
+
+    const allDoctorKeys = new Set([
+      ...doctors.map((d) => normalizeArabicName(d.name)),
+      ...revByDoctor.keys(),
+    ]);
+
+    let sumSalaries = 0;
+    for (const docKey of allDoctorKeys) {
+      if (!docKey) continue;
+      const revAmount = revByDoctor.get(docKey) || 0;
       const rate = shareMap.has(docKey) ? shareMap.get(docKey) : 0.4;
-      return acc + revAmount * rate;
-    }, 0);
-  }, [revenues, doctors]);
+      const shareVal = revAmount * rate;
+      const labKey = `${activeMonthPrefix}__${docKey}`;
+      const labVal = Number(labFeesByMonthDoctor[labKey]) || 0;
+      const wVal = withdrawalsByDoctor.get(docKey) || 0;
+      const docSalary = shareVal - labVal - wVal;
+      sumSalaries += docSalary;
+    }
+
+    return sumSalaries;
+  }, [revenues, doctors, activeMonthPrefix, labFeesByMonthDoctor]);
 
   const totalExpenses = useMemo(
     () => expenses.reduce((acc, x) => acc + (Number(x.amount) || 0), 0),
@@ -1220,7 +1251,7 @@ export default function App() {
 
   const netClinicProfit =
     totalMonthRevenue -
-    doctorsShare -
+    totalDoctorsSalaries -
     totalExpenses -
     totalNursesSalaries -
     totalNurseWithdrawals -
@@ -1255,7 +1286,7 @@ export default function App() {
 
     const labKey = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
     const labValue = Number(labFeesByMonthDoctor[labKey]) || 0;
-    const salary = shareValue - labValue;
+    const salary = shareValue - labValue - doctorWithdrawals;
 
     let salaryCash = 0;
     let salaryCard = 0;
@@ -1275,6 +1306,7 @@ export default function App() {
       `إجمالي البطاقة: ${formatNumber(card)}`,
       `الجهات العامة: ${formatNumber(publicEntities)}`,
       `المعمل: ${formatNumber(labValue)}`,
+      `سحب الدكتور: ${formatNumber(doctorWithdrawals)}`,
       `المرتب: ${formatNumber(salary)}`,
       `المرتب بالكاش: ${formatNumber(salaryCash)}`,
       `المرتب بالبطاقة: ${formatNumber(salaryCard)}`,
@@ -1582,9 +1614,12 @@ export default function App() {
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-              <p className="text-xs text-slate-500">نسب الأطباء</p>
+              <p className="text-xs text-slate-500">مرتبات الأطباء</p>
               <p className="text-2xl font-bold text-sky-700 mt-1">
-                {formatNumber(doctorsShare)}
+                {formatNumber(totalDoctorsSalaries)}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                النسب بعد خصم المعمل وسحوبات الأطباء
               </p>
             </div>
 
@@ -1752,7 +1787,7 @@ export default function App() {
                 </div>
                 <textarea
                   readOnly
-                  rows={9}
+                  rows={10}
                   value={selectedDoctorDetails.messageLines}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800"
                 />
