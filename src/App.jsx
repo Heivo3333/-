@@ -11,6 +11,19 @@ const DEFAULT_NURSE_PIN = "0000";
 const DEFAULT_CLINIC_RENT = 7000;
 const DEFAULT_NURSE_SALARY = 0;
 
+const DOCTOR_WITHDRAWAL_OPTIONS = [
+  { value: "cash", label: "سحب كاش" },
+  { value: "card", label: "سحب بطاقة" },
+  { value: "public", label: "سحب جهات عامة" },
+];
+
+const EXPENSE_CATEGORY_OPTIONS = [
+  "المواد",
+  "الصيانة",
+  "مصروفات",
+  "مصاريف عامة للعيادة",
+];
+
 const INITIAL_NURSES = [
   { name: "أمل", pin: DEFAULT_NURSE_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
   { name: "سارة", pin: DEFAULT_NURSE_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
@@ -83,6 +96,12 @@ function isRemovedDefaultDoctor(name = "") {
   return REMOVED_DEFAULT_DOCTORS.some((x) => normalizeArabicName(x) === norm);
 }
 
+function getWithdrawalTypeLabel(type = "cash") {
+  if (type === "card") return "بطاقة";
+  if (type === "public") return "جهات عامة";
+  return "كاش";
+}
+
 function loadAdminPin() {
   try {
     const saved = localStorage.getItem(ADMIN_PIN_STORAGE_KEY);
@@ -107,10 +126,11 @@ function normalizeLabEntry(entry) {
   if (entry && typeof entry === "object") {
     const cash = Number(entry.cash) || 0;
     const card = Number(entry.card) || 0;
-    return { cash, card, total: cash + card };
+    const publicLab = Number(entry.publicLab ?? entry.public) || 0;
+    return { cash, card, publicLab, total: cash + card + publicLab };
   }
   const single = Number(entry) || 0;
-  return { cash: single, card: 0, total: single };
+  return { cash: single, card: 0, publicLab: 0, total: single };
 }
 
 function loadLabFees() {
@@ -122,7 +142,7 @@ function loadLabFees() {
     const normalized = {};
     for (const [k, v] of Object.entries(parsed)) {
       const e = normalizeLabEntry(v);
-      normalized[k] = { cash: e.cash, card: e.card };
+      normalized[k] = { cash: e.cash, card: e.card, publicLab: e.publicLab };
     }
     return normalized;
   } catch {
@@ -249,12 +269,53 @@ function formatNumber(val) {
     : num.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
-function computeDoctorShareValue({ cash, regularCard, publicEntities, shareRate }) {
-  const cashShare = cash * shareRate;
-  const cardShare = regularCard * shareRate;
-  const publicNetAfterClinicCut = publicEntities * 0.95;
-  const publicShare = publicNetAfterClinicCut * shareRate;
-  return cashShare + cardShare + publicShare;
+function computeDoctorCalculation({
+  cash,
+  regularCard,
+  publicEntities,
+  labCash = 0,
+  labCard = 0,
+  labPublic = 0,
+  withdrawCash = 0,
+  withdrawCard = 0,
+  withdrawPublic = 0,
+  shareRate,
+}) {
+  const netCashAfterLab = Math.max(0, (Number(cash) || 0) - (Number(labCash) || 0));
+  const netCardAfterLab = Math.max(
+    0,
+    (Number(regularCard) || 0) - (Number(labCard) || 0)
+  );
+  const publicNetAfterClinicCut = (Number(publicEntities) || 0) * 0.95;
+  const netPublicAfterLab = Math.max(
+    0,
+    publicNetAfterClinicCut - (Number(labPublic) || 0)
+  );
+
+  const shareCash = netCashAfterLab * shareRate;
+  const shareCard = netCardAfterLab * shareRate;
+  const sharePublic = netPublicAfterLab * shareRate;
+  const totalShare = shareCash + shareCard + sharePublic;
+
+  const salaryCash = shareCash - (Number(withdrawCash) || 0);
+  const salaryCard = shareCard - (Number(withdrawCard) || 0);
+  const salaryPublic = sharePublic - (Number(withdrawPublic) || 0);
+  const salary = salaryCash + salaryCard + salaryPublic;
+
+  return {
+    netCashAfterLab,
+    netCardAfterLab,
+    netPublicAfterLab,
+    netRevenueAfterLab: netCashAfterLab + netCardAfterLab + netPublicAfterLab,
+    shareCash,
+    shareCard,
+    sharePublic,
+    totalShare,
+    salaryCash,
+    salaryCard,
+    salaryPublic,
+    salary,
+  };
 }
 
 function computeRowTotalRevenue(row) {
@@ -284,7 +345,7 @@ function ClinicLogo({ sizeClass = "h-16 w-16", roundedClass = "rounded-xl" }) {
 
   return (
     <img
-      src="/logo.png"
+      src="/logo.png?v=3"
       alt="شعار العيادة"
       onError={() => setImgFailed(true)}
       className={`${sizeClass} ${roundedClass} aspect-square object-contain border border-red-200 bg-white p-0.5 shrink-0`}
@@ -634,6 +695,7 @@ export default function App() {
   );
   const [labCashInput, setLabCashInput] = useState("");
   const [labCardInput, setLabCardInput] = useState("");
+  const [labPublicInput, setLabPublicInput] = useState("");
   const [labSavedMessage, setLabSavedMessage] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
 
@@ -727,7 +789,7 @@ export default function App() {
   }));
 
   const [expenseForm, setExpenseForm] = useState(() => ({
-    category: "المواد",
+    category: EXPENSE_CATEGORY_OPTIONS[0],
     amount: "",
     notes: "",
   }));
@@ -756,6 +818,18 @@ export default function App() {
     type: "",
     text: "",
   });
+
+  const activeNursesWithSalary = useMemo(
+    () =>
+      nurses.filter(
+        (n) =>
+          n.active !== false &&
+          !deletedNurses.some(
+            (dn) => normalizeArabicName(dn) === normalizeArabicName(n.name)
+          )
+      ),
+    [nurses, deletedNurses]
+  );
 
   useEffect(() => {
     function handleClickOutside(e) {
@@ -794,27 +868,37 @@ export default function App() {
   }, [doctors, selectedDoctorReport]);
 
   useEffect(() => {
-    if (isNurse) {
-      setExpenseForm((prev) => {
-        const allowedCategories = [
-          "المواد",
-          "الصيانة",
-          "مصروفات",
-          "مصاريف عامة للعيادة",
-        ];
-        if (allowedCategories.includes(prev.category)) {
-          return prev;
-        }
-        return { ...prev, category: "المواد" };
-      });
-    }
-  }, [isNurse]);
+    setExpenseForm((prev) => {
+      if (EXPENSE_CATEGORY_OPTIONS.includes(prev.category)) {
+        return prev;
+      }
+      return { ...prev, category: EXPENSE_CATEGORY_OPTIONS[0] };
+    });
+  }, []);
+
+  useEffect(() => {
+    if (activeNursesWithSalary.length === 0) return;
+    setNurseWithdrawalForm((prev) => {
+      const exists = activeNursesWithSalary.some(
+        (n) => normalizeArabicName(n.name) === normalizeArabicName(prev.nurse_name)
+      );
+      if (exists) return prev;
+      const currentStaffMatch = activeNursesWithSalary.find(
+        (n) => normalizeArabicName(n.name) === normalizeArabicName(staffName)
+      );
+      return {
+        ...prev,
+        nurse_name: currentStaffMatch?.name || activeNursesWithSalary[0].name,
+      };
+    });
+  }, [activeNursesWithSalary, staffName]);
 
   useEffect(() => {
     const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
     const entry = normalizeLabEntry(labFeesByMonthDoctor[key]);
     setLabCashInput(entry.cash > 0 ? String(entry.cash) : "");
     setLabCardInput(entry.card > 0 ? String(entry.card) : "");
+    setLabPublicInput(entry.publicLab > 0 ? String(entry.publicLab) : "");
     setLabSavedMessage("");
     setCopyMessage("");
   }, [activeMonthPrefix, selectedDoctorReport, labFeesByMonthDoctor]);
@@ -880,7 +964,11 @@ export default function App() {
         const [mPrefix, docKey] = compoundKey.split("__");
         if (mPrefix === monthKey && docKey) {
           const entry = normalizeLabEntry(val);
-          monthLabMap[docKey] = { cash: entry.cash, card: entry.card };
+          monthLabMap[docKey] = {
+            cash: entry.cash,
+            card: entry.card,
+            publicLab: entry.publicLab,
+          };
         }
       }
 
@@ -982,6 +1070,7 @@ export default function App() {
                 updated[`${activeMonthPrefix}__${docKey}`] = {
                   cash: entry.cash,
                   card: entry.card,
+                  publicLab: entry.publicLab,
                 };
               }
               return updated;
@@ -1253,13 +1342,16 @@ export default function App() {
     e.preventDefault();
     const cashVal = Math.max(0, Number(labCashInput) || 0);
     const cardVal = Math.max(0, Number(labCardInput) || 0);
+    const publicVal = Math.max(0, Number(labPublicInput) || 0);
     const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
     const nextLabMap = {
       ...labFeesByMonthDoctor,
-      [key]: { cash: cashVal, card: cardVal },
+      [key]: { cash: cashVal, card: cardVal, publicLab: publicVal },
     };
     setLabFeesByMonthDoctor(nextLabMap);
-    setLabSavedMessage("تم حفظ المعمل (كاش وبطاقة) وحساب المرتب بنجاح");
+    setLabSavedMessage(
+      "تم خصم المعمل من إيراد الطبيب وحساب المرتب بنجاح"
+    );
     await syncMonthlySettingsToSupabase(activeMonthPrefix, clinicRent, nextLabMap);
   }
 
@@ -1474,8 +1566,15 @@ export default function App() {
     e.preventDefault();
     const effectiveDate = !isAdmin ? getClinicAccountingDate() : accountingDate;
     const matchedDoctor = doctors.find((d) => d.name === revForm.doctor_name);
-    const cashVal = Number(revForm.cash_amount) || 0;
-    const cardVal = Number(revForm.card_amount) || 0;
+    const cashVal = Math.max(0, Number(revForm.cash_amount) || 0);
+    const cardVal = Math.max(0, Number(revForm.card_amount) || 0);
+    const publicVal = Math.max(0, Number(revForm.unit_amount) || 0);
+    const withdrawalVal = Math.max(0, Number(revForm.withdrawal_amount) || 0);
+    const withdrawalType = DOCTOR_WITHDRAWAL_OPTIONS.some(
+      (opt) => opt.value === revForm.withdrawal_type
+    )
+      ? revForm.withdrawal_type
+      : "cash";
 
     const payload = {
       accounting_date: effectiveDate,
@@ -1484,9 +1583,9 @@ export default function App() {
       doctor_name: revForm.doctor_name,
       cash_amount: cashVal,
       card_amount: cardVal,
-      unit_amount: Number(revForm.unit_amount) || 0,
-      withdrawal_amount: Number(revForm.withdrawal_amount) || 0,
-      withdrawal_type: "cash",
+      unit_amount: publicVal,
+      withdrawal_amount: withdrawalVal,
+      withdrawal_type: withdrawalType,
       notes: revForm.notes.trim() || null,
       entered_by_name: staffName.trim(),
     };
@@ -1535,13 +1634,18 @@ export default function App() {
     if (isAdmin) setAdminTab("operations");
     setEditingRevenueId(row.id);
     const cleanDoc = cleanDoctorTitle(row.doctor_name || "");
+    const validType = DOCTOR_WITHDRAWAL_OPTIONS.some(
+      (opt) => opt.value === row.withdrawal_type
+    )
+      ? row.withdrawal_type
+      : "cash";
     setRevForm({
       doctor_name: cleanDoc || doctors[0]?.name || "",
       cash_amount: row.cash_amount ?? "",
       card_amount: row.card_amount ?? "",
       unit_amount: row.unit_amount ?? "",
       withdrawal_amount: row.withdrawal_amount ?? "",
-      withdrawal_type: "cash",
+      withdrawal_type: validType,
       notes: row.notes || "",
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1565,12 +1669,14 @@ export default function App() {
     const amount = Number(nurseWithdrawalForm.amount);
     if (!amount || amount <= 0) return;
 
+    const selectedNurse =
+      nurseWithdrawalForm.nurse_name || activeNursesWithSalary[0]?.name || staffName;
     const effectiveDate = !isAdmin ? getClinicAccountingDate() : accountingDate;
     const { error } = await supabase.from(TABLES.NURSE_WITHDRAWALS).insert([
       {
         accounting_date: effectiveDate,
         actual_timestamp: new Date().toISOString(),
-        nurse_name: (nurseWithdrawalForm.nurse_name || staffName).trim(),
+        nurse_name: selectedNurse.trim(),
         amount,
         notes: nurseWithdrawalForm.notes.trim() || null,
         entered_by_name: staffName.trim(),
@@ -1583,7 +1689,7 @@ export default function App() {
     }
 
     setNurseWithdrawalForm({
-      nurse_name: staffName,
+      nurse_name: selectedNurse,
       amount: "",
       notes: "",
     });
@@ -1594,8 +1700,9 @@ export default function App() {
   async function handleSaveExpense(e) {
     e.preventDefault();
     const amount = Number(expenseForm.amount);
-    const selectedCategory =
-      expenseForm.category.trim() || (isNurse ? "المواد" : "");
+    const selectedCategory = EXPENSE_CATEGORY_OPTIONS.includes(expenseForm.category)
+      ? expenseForm.category
+      : EXPENSE_CATEGORY_OPTIONS[0];
     if (!selectedCategory || !amount || amount <= 0) return;
 
     const effectiveDate = !isAdmin ? getClinicAccountingDate() : accountingDate;
@@ -1616,7 +1723,7 @@ export default function App() {
     }
 
     setExpenseForm({
-      category: isNurse ? "المواد" : "",
+      category: EXPENSE_CATEGORY_OPTIONS[0],
       amount: "",
       notes: "",
     });
@@ -1641,15 +1748,22 @@ export default function App() {
   const labTotalsForMonth = useMemo(() => {
     let cashSum = 0;
     let cardSum = 0;
+    let publicSum = 0;
     for (const [compoundKey, val] of Object.entries(labFeesByMonthDoctor)) {
       const [mPrefix] = compoundKey.split("__");
       if (mPrefix === activeMonthPrefix) {
         const e = normalizeLabEntry(val);
         cashSum += e.cash;
         cardSum += e.card;
+        publicSum += e.publicLab;
       }
     }
-    return { cash: cashSum, card: cardSum, total: cashSum + cardSum };
+    return {
+      cash: cashSum,
+      card: cardSum,
+      publicLab: publicSum,
+      total: cashSum + cardSum + publicSum,
+    };
   }, [labFeesByMonthDoctor, activeMonthPrefix]);
 
   const totalDoctorsSalaries = useMemo(() => {
@@ -1669,12 +1783,25 @@ export default function App() {
         cash: 0,
         regularCard: 0,
         publicEntities: 0,
-        withdrawals: 0,
+        withdrawCash: 0,
+        withdrawCard: 0,
+        withdrawPublic: 0,
       };
+      const wAmt = Number(r.withdrawal_amount) || 0;
+      const wType = r.withdrawal_type || "cash";
+
       current.cash += Number(r.cash_amount) || 0;
       current.regularCard += Number(r.card_amount) || 0;
       current.publicEntities += Number(r.unit_amount) || 0;
-      current.withdrawals += Number(r.withdrawal_amount) || 0;
+
+      if (wType === "card") {
+        current.withdrawCard += wAmt;
+      } else if (wType === "public") {
+        current.withdrawPublic += wAmt;
+      } else {
+        current.withdrawCash += wAmt;
+      }
+
       breakdownByDoctor.set(docKey, current);
     }
 
@@ -1690,19 +1817,28 @@ export default function App() {
         cash: 0,
         regularCard: 0,
         publicEntities: 0,
-        withdrawals: 0,
+        withdrawCash: 0,
+        withdrawCard: 0,
+        withdrawPublic: 0,
       };
       const rate = shareMap.has(docKey) ? shareMap.get(docKey) : 0.4;
-      const shareVal = computeDoctorShareValue({
+      const labKey = `${activeMonthPrefix}__${docKey}`;
+      const labEntry = normalizeLabEntry(labFeesByMonthDoctor[labKey]);
+
+      const calc = computeDoctorCalculation({
         cash: docStats.cash,
         regularCard: docStats.regularCard,
         publicEntities: docStats.publicEntities,
+        labCash: labEntry.cash,
+        labCard: labEntry.card,
+        labPublic: labEntry.publicLab,
+        withdrawCash: docStats.withdrawCash,
+        withdrawCard: docStats.withdrawCard,
+        withdrawPublic: docStats.withdrawPublic,
         shareRate: rate,
       });
-      const labKey = `${activeMonthPrefix}__${docKey}`;
-      const labTotal = normalizeLabEntry(labFeesByMonthDoctor[labKey]).total;
-      const docSalary = shareVal - labTotal - docStats.withdrawals;
-      sumSalaries += docSalary;
+
+      sumSalaries += calc.salary;
     }
 
     return sumSalaries;
@@ -1713,16 +1849,10 @@ export default function App() {
     [expenses]
   );
 
-  const activeNursesWithSalary = useMemo(
+  const totalNurseWithdrawals = useMemo(
     () =>
-      nurses.filter(
-        (n) =>
-          n.active !== false &&
-          !deletedNurses.some(
-            (dn) => normalizeArabicName(dn) === normalizeArabicName(n.name)
-          )
-      ),
-    [nurses, deletedNurses]
+      nurseWithdrawals.reduce((acc, w) => acc + (Number(w.amount) || 0), 0),
+    [nurseWithdrawals]
   );
 
   const totalNursesSalaries = useMemo(
@@ -1830,26 +1960,44 @@ export default function App() {
       (sum, r) => sum + (Number(r.unit_amount) || 0),
       0
     );
-    const doctorWithdrawals = rows.reduce(
-      (sum, r) => sum + (Number(r.withdrawal_amount) || 0),
-      0
-    );
-    const totalRev = cash + card + publicEntities;
 
-    const shareCash = cash * shareRate;
-    const shareCard = card * shareRate;
-    const publicNetAfterClinicCut = publicEntities * 0.95;
-    const sharePublic = publicNetAfterClinicCut * shareRate;
-    const shareValue = shareCash + shareCard + sharePublic;
+    let withdrawCash = 0;
+    let withdrawCard = 0;
+    let withdrawPublic = 0;
+
+    for (const r of rows) {
+      const wAmt = Number(r.withdrawal_amount) || 0;
+      const wType = r.withdrawal_type || "cash";
+      if (wType === "card") {
+        withdrawCard += wAmt;
+      } else if (wType === "public") {
+        withdrawPublic += wAmt;
+      } else {
+        withdrawCash += wAmt;
+      }
+    }
+
+    const doctorWithdrawals = withdrawCash + withdrawCard + withdrawPublic;
+    const totalRev = cash + card + publicEntities;
 
     const labKey = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
     const labEntry = normalizeLabEntry(labFeesByMonthDoctor[labKey]);
     const labCash = labEntry.cash;
     const labCard = labEntry.card;
+    const labPublic = labEntry.publicLab;
 
-    const salaryCash = shareCash - labCash - doctorWithdrawals;
-    const salaryCard = shareCard + sharePublic - labCard;
-    const salary = salaryCash + salaryCard;
+    const calc = computeDoctorCalculation({
+      cash,
+      regularCard: card,
+      publicEntities,
+      labCash,
+      labCard,
+      labPublic,
+      withdrawCash,
+      withdrawCard,
+      withdrawPublic,
+      shareRate,
+    });
 
     const messageLines = [
       `الطبيب: ${cleanDocName || "-"}`,
@@ -1859,10 +2007,13 @@ export default function App() {
       `الجهات العامة: ${formatNumber(publicEntities)}`,
       `المعمل بالكاش: ${formatNumber(labCash)}`,
       `المعمل بالبطاقة: ${formatNumber(labCard)}`,
+      `المعمل للجهات العامة: ${formatNumber(labPublic)}`,
+      `إيراد الطبيب بعد المعمل: ${formatNumber(calc.netRevenueAfterLab)}`,
       `سحب الدكتور: ${formatNumber(doctorWithdrawals)}`,
-      `إجمالي المرتب: ${formatNumber(salary)}`,
-      `المرتب بالكاش: ${formatNumber(salaryCash)}`,
-      `المرتب بالبطاقة: ${formatNumber(salaryCard)}`,
+      `إجمالي المرتب: ${formatNumber(calc.salary)}`,
+      `المرتب بالكاش: ${formatNumber(calc.salaryCash)}`,
+      `المرتب بالبطاقة: ${formatNumber(calc.salaryCard)}`,
+      `المرتب للجهات العامة: ${formatNumber(calc.salaryPublic)}`,
     ].join("\n");
 
     return {
@@ -1873,14 +2024,17 @@ export default function App() {
       publicEntities,
       doctorWithdrawals,
       totalRev,
+      netRevenueAfterLab: calc.netRevenueAfterLab,
       shareRate: shareRate * 100,
-      shareValue,
-      sharePublic,
+      shareValue: calc.totalShare,
+      sharePublic: calc.sharePublic,
       labCash,
       labCard,
-      salary,
-      salaryCash,
-      salaryCard,
+      labPublic,
+      salary: calc.salary,
+      salaryCash: calc.salaryCash,
+      salaryCard: calc.salaryCard,
+      salaryPublic: calc.salaryPublic,
       messageLines,
     };
   }, [revenues, doctors, selectedDoctorReport, activeMonthPrefix, labFeesByMonthDoctor]);
@@ -2613,7 +2767,7 @@ export default function App() {
                 <thead>
                   <tr className="border-b border-red-100 text-slate-600 text-xs bg-red-50/40">
                     <th className="py-2.5 px-3">التاريخ</th>
-                    <th className="py-2.5 px-3">تفاصيل المصروف</th>
+                    <th className="py-2.5 px-3">فئة المصروف</th>
                     <th className="py-2.5 px-3">المبلغ</th>
                     <th className="py-2.5 px-3">ملاحظات</th>
                     <th className="py-2.5 px-3">المدخل</th>
@@ -2689,7 +2843,7 @@ export default function App() {
                   {formatNumber(totalDoctorsSalaries)}
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
-                  الجهات العامة بعد خصم 5% للعيادة ثم نسبة الطبيب من 95%
+                  يُخصم المعمل من إيراد الطبيب ثم تُحسب النسبة والجهات العامة بشكل مستقل
                 </p>
               </div>
 
@@ -2700,7 +2854,8 @@ export default function App() {
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
                   كاش: {formatNumber(labTotalsForMonth.cash)} | بطاقة:{" "}
-                  {formatNumber(labTotalsForMonth.card)}
+                  {formatNumber(labTotalsForMonth.card)} | جهات عامة:{" "}
+                  {formatNumber(labTotalsForMonth.publicLab)}
                 </p>
               </div>
 
@@ -2717,7 +2872,8 @@ export default function App() {
                   إيجار: {formatNumber(clinicRent)} | مصروفات:{" "}
                   {formatNumber(totalExpenses)} | أطباء:{" "}
                   {formatNumber(totalDoctorsSalaries)} | تمريض:{" "}
-                  {formatNumber(totalNursesSalaries)}
+                  {formatNumber(totalNursesSalaries)} | سحب تمريض:{" "}
+                  {formatNumber(totalNurseWithdrawals)}
                 </p>
               </div>
 
@@ -2740,8 +2896,8 @@ export default function App() {
                     ملخص وتفاصيل الطبيب لشهر ({displayMonthOnly})
                   </h2>
                   <p className="text-xs text-slate-500">
-                    اختر الشهر من الأعلى ثم اختر الطبيب لإدخال المعمل (كاش/بطاقة)
-                    وحساب المرتب ونسخ الرسالة
+                    اختر الشهر من الأعلى ثم اختر الطبيب لإدخال المعمل (يُخصم من
+                    إجمالي إيراد الطبيب) وحساب المرتب ونسخ الرسالة
                   </p>
                 </div>
 
@@ -2763,11 +2919,17 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-10 gap-3">
                 <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
                   <p className="text-[11px] text-slate-500">إجمالي الإيراد</p>
                   <p className="text-base font-bold text-red-950 mt-0.5">
                     {formatNumber(selectedDoctorDetails.totalRev)}
+                  </p>
+                </div>
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
+                  <p className="text-[11px] text-slate-500">إيراد بعد المعمل</p>
+                  <p className="text-base font-bold text-red-900 mt-0.5">
+                    {formatNumber(selectedDoctorDetails.netRevenueAfterLab)}
                   </p>
                 </div>
                 <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
@@ -2792,15 +2954,16 @@ export default function App() {
                   </p>
                 </div>
                 <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
-                  <p className="text-[11px] text-slate-500">المعمل بالكاش</p>
-                  <p className="text-base font-bold text-amber-800 mt-0.5">
-                    {formatNumber(selectedDoctorDetails.labCash)}
+                  <p className="text-[11px] text-slate-500">معمل كاش / بطاقة</p>
+                  <p className="text-xs font-bold text-amber-800 mt-1">
+                    {formatNumber(selectedDoctorDetails.labCash)} /{" "}
+                    {formatNumber(selectedDoctorDetails.labCard)}
                   </p>
                 </div>
                 <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
-                  <p className="text-[11px] text-slate-500">المعمل بالبطاقة</p>
-                  <p className="text-base font-bold text-amber-800 mt-0.5">
-                    {formatNumber(selectedDoctorDetails.labCard)}
+                  <p className="text-[11px] text-slate-500">سحب الدكتور</p>
+                  <p className="text-base font-bold text-red-800 mt-0.5">
+                    {formatNumber(selectedDoctorDetails.doctorWithdrawals)}
                   </p>
                 </div>
                 <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
@@ -2816,9 +2979,12 @@ export default function App() {
                   </p>
                 </div>
                 <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
-                  <p className="text-[11px] text-slate-500">المرتب بالبطاقة</p>
+                  <p className="text-[11px] text-slate-500">
+                    المرتب بالبطاقة / جهات عامة
+                  </p>
                   <p className="text-xs font-bold text-slate-800 mt-1">
-                    {formatNumber(selectedDoctorDetails.salaryCard)}
+                    {formatNumber(selectedDoctorDetails.salaryCard)} /{" "}
+                    {formatNumber(selectedDoctorDetails.salaryPublic)}
                   </p>
                 </div>
               </div>
@@ -2829,11 +2995,11 @@ export default function App() {
                   className="bg-[#fdf8f8] border border-red-100 rounded-xl p-4 space-y-3"
                 >
                   <h3 className="text-xs font-bold text-red-950">
-                    إدخال المعمل وحساب المرتب للطبيب (
+                    خصم المعمل من إيراد الطبيب (
                     {selectedDoctorDetails.cleanDocName}) — الشهر{" "}
                     {displayMonthOnly}
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div>
                       <label className="block text-[11px] text-slate-600 mb-1">
                         المعمل بالكاش
@@ -2858,6 +3024,20 @@ export default function App() {
                         step="any"
                         value={labCardInput}
                         onChange={(e) => setLabCardInput(e.target.value)}
+                        placeholder="0"
+                        className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        المعمل للجهات العامة
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={labPublicInput}
+                        onChange={(e) => setLabPublicInput(e.target.value)}
                         placeholder="0"
                         className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
                       />
@@ -2889,7 +3069,7 @@ export default function App() {
                   </div>
                   <textarea
                     readOnly
-                    rows={11}
+                    rows={14}
                     value={selectedDoctorDetails.messageLines}
                     className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800"
                   />
@@ -2907,7 +3087,7 @@ export default function App() {
                       <th className="py-2 px-3">نقدي</th>
                       <th className="py-2 px-3">بطاقة</th>
                       <th className="py-2 px-3">جهات عامة</th>
-                      <th className="py-2 px-3">مسحوبات الطبيب</th>
+                      <th className="py-2 px-3">تفاصيل السحب</th>
                       <th className="py-2 px-3">ملاحظات</th>
                       <th className="py-2 px-3">المدخل</th>
                     </tr>
@@ -2933,7 +3113,9 @@ export default function App() {
                           <td className="py-2 px-3">{r.card_amount || 0}</td>
                           <td className="py-2 px-3">{r.unit_amount || 0}</td>
                           <td className="py-2 px-3">
-                            {r.withdrawal_amount || 0}
+                            {(Number(r.withdrawal_amount) || 0) > 0
+                              ? `${formatNumber(r.withdrawal_amount)} (${getWithdrawalTypeLabel(r.withdrawal_type)})`
+                              : "0"}
                           </td>
                           <td className="py-2 px-3">{r.notes || "-"}</td>
                           <td className="py-2 px-3 text-slate-500">
@@ -2967,7 +3149,7 @@ export default function App() {
                     <th className="py-2.5 px-3">نقدي</th>
                     <th className="py-2.5 px-3">بطاقة</th>
                     <th className="py-2.5 px-3">جهات عامة</th>
-                    <th className="py-2.5 px-3">مسحوبات الطبيب</th>
+                    <th className="py-2.5 px-3">تفاصيل السحب</th>
                     <th className="py-2.5 px-3">المدخل</th>
                     <th className="py-2.5 px-3">إجراء</th>
                   </tr>
@@ -2996,7 +3178,9 @@ export default function App() {
                         <td className="py-2.5 px-3">{row.card_amount || 0}</td>
                         <td className="py-2.5 px-3">{row.unit_amount || 0}</td>
                         <td className="py-2.5 px-3">
-                          {row.withdrawal_amount || 0}
+                          {(Number(row.withdrawal_amount) || 0) > 0
+                            ? `${formatNumber(row.withdrawal_amount)} (${getWithdrawalTypeLabel(row.withdrawal_type)})`
+                            : "0"}
                         </td>
                         <td className="py-2.5 px-3 text-slate-500">
                           {row.entered_by_name || "-"}
@@ -3121,7 +3305,7 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
-                    مسحوبات الطبيب
+                    مبلغ سحب الطبيب
                   </label>
                   <input
                     type="number"
@@ -3139,7 +3323,29 @@ export default function App() {
                   />
                 </div>
 
-                <div className="sm:col-span-2">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    تفاصيل السحب (نوع السحب)
+                  </label>
+                  <select
+                    value={revForm.withdrawal_type}
+                    onChange={(e) =>
+                      setRevForm({
+                        ...revForm,
+                        withdrawal_type: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
+                  >
+                    {DOCTOR_WITHDRAWAL_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
                     ملاحظات
                   </label>
@@ -3183,8 +3389,7 @@ export default function App() {
                   إضافة سحب للممرضة
                 </h3>
                 <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
+                  <select
                     value={nurseWithdrawalForm.nurse_name}
                     onChange={(e) =>
                       setNurseWithdrawalForm({
@@ -3192,10 +3397,15 @@ export default function App() {
                         nurse_name: e.target.value,
                       })
                     }
-                    placeholder="اسم الممرضة"
-                    className="rounded-lg border border-red-200 px-3 py-2 text-xs"
+                    className="rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
                     required
-                  />
+                  >
+                    {activeNursesWithSalary.map((n) => (
+                      <option key={n.name} value={n.name}>
+                        {n.name}
+                      </option>
+                    ))}
+                  </select>
                   <input
                     type="number"
                     min="1"
@@ -3240,8 +3450,7 @@ export default function App() {
                   إضافة مصروف للعيادة
                 </h3>
                 <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
+                  <select
                     value={expenseForm.category}
                     onChange={(e) =>
                       setExpenseForm({
@@ -3249,10 +3458,15 @@ export default function App() {
                         category: e.target.value,
                       })
                     }
-                    placeholder="بيان / فئة المصروف"
-                    className="rounded-lg border border-red-200 px-3 py-2 text-xs"
+                    className="rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
                     required
-                  />
+                  >
+                    {EXPENSE_CATEGORY_OPTIONS.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
                   <input
                     type="number"
                     min="1"
@@ -3389,7 +3603,7 @@ export default function App() {
 
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">
-                      مسحوبات الطبيب
+                      مبلغ سحب الطبيب
                     </label>
                     <input
                       type="number"
@@ -3407,7 +3621,29 @@ export default function App() {
                     />
                   </div>
 
-                  <div className="sm:col-span-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      تفاصيل السحب (نوع السحب)
+                    </label>
+                    <select
+                      value={revForm.withdrawal_type}
+                      onChange={(e) =>
+                        setRevForm({
+                          ...revForm,
+                          withdrawal_type: e.target.value,
+                        })
+                      }
+                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
+                    >
+                      {DOCTOR_WITHDRAWAL_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">
                       ملاحظات
                     </label>
@@ -3451,13 +3687,23 @@ export default function App() {
                     تسجيل سحب الممرضة
                   </h3>
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
+                    <select
                       value={nurseWithdrawalForm.nurse_name}
-                      disabled
-                      className="rounded-lg border border-red-100 px-3 py-2 text-xs bg-red-50/40"
+                      onChange={(e) =>
+                        setNurseWithdrawalForm({
+                          ...nurseWithdrawalForm,
+                          nurse_name: e.target.value,
+                        })
+                      }
+                      className="rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
                       required
-                    />
+                    >
+                      {activeNursesWithSalary.map((n) => (
+                        <option key={n.name} value={n.name}>
+                          {n.name}
+                        </option>
+                      ))}
+                    </select>
                     <input
                       type="number"
                       min="1"
@@ -3513,12 +3759,11 @@ export default function App() {
                       className="rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
                       required
                     >
-                      <option value="المواد">المواد</option>
-                      <option value="الصيانة">الصيانة</option>
-                      <option value="مصروفات">مصروفات</option>
-                      <option value="مصاريف عامة للعيادة">
-                        مصاريف عامة للعيادة
-                      </option>
+                      {EXPENSE_CATEGORY_OPTIONS.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
                     </select>
                     <input
                       type="number"
@@ -3575,7 +3820,7 @@ export default function App() {
                     <th className="py-2.5 px-3">نقدي</th>
                     <th className="py-2.5 px-3">بطاقة</th>
                     <th className="py-2.5 px-3">جهات عامة</th>
-                    <th className="py-2.5 px-3">مسحوبات الطبيب</th>
+                    <th className="py-2.5 px-3">تفاصيل السحب</th>
                     <th className="py-2.5 px-3">المدخل</th>
                     <th className="py-2.5 px-3">إجراء</th>
                   </tr>
@@ -3604,7 +3849,9 @@ export default function App() {
                         <td className="py-2.5 px-3">{row.card_amount || 0}</td>
                         <td className="py-2.5 px-3">{row.unit_amount || 0}</td>
                         <td className="py-2.5 px-3">
-                          {row.withdrawal_amount || 0}
+                          {(Number(row.withdrawal_amount) || 0) > 0
+                            ? `${formatNumber(row.withdrawal_amount)} (${getWithdrawalTypeLabel(row.withdrawal_type)})`
+                            : "0"}
                         </td>
                         <td className="py-2.5 px-3 text-slate-500">
                           {row.entered_by_name || "-"}
