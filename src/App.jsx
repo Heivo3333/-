@@ -32,15 +32,16 @@ const INITIAL_DOCTORS = [
   { id: null, name: "تسنيم", sharePercent: 40 },
 ];
 
+// لوحة ألوان مستوحاة من الشعار الأحمر وعيادة الأسنان الطبية
 const DOCTOR_PALETTE = [
+  "#991b1b",
+  "#be123c",
   "#0f766e",
-  "#0284c7",
-  "#4f46e5",
-  "#d97706",
-  "#059669",
-  "#dc2626",
-  "#7c3aed",
-  "#0891b2",
+  "#b45309",
+  "#1d4ed8",
+  "#7f1d1d",
+  "#0d9488",
+  "#9f1239",
 ];
 
 const ADMIN_PIN_STORAGE_KEY = "clinic_admin_pin_v1";
@@ -345,17 +346,17 @@ function AnnualChartView({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div className="bg-white p-5 rounded-xl border border-red-100 shadow-sm space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-slate-800">
+              <h3 className="text-base font-bold text-red-950">
                 مقارنة إيرادات الأطباء (سنة {year})
               </h3>
               <p className="text-xs text-slate-500">
                 مقارنة إجمالي إيراد كل طبيب خلال السنة ونسبة مساهمته
               </p>
             </div>
-            <span className="text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200 px-2.5 py-1 rounded-lg">
+            <span className="text-xs font-bold bg-red-50 text-red-800 border border-red-200 px-2.5 py-1 rounded-lg">
               الإجمالي: {formatNumber(totalYearRevenues)}
             </span>
           </div>
@@ -387,7 +388,7 @@ function AnnualChartView({
                         </span>
                       </span>
                     </div>
-                    <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden border border-slate-200/70">
+                    <div className="w-full h-3 rounded-full bg-red-50 overflow-hidden border border-red-100">
                       <div
                         className="h-full rounded-full transition-all duration-500"
                         style={{
@@ -403,10 +404,10 @@ function AnnualChartView({
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div className="bg-white p-5 rounded-xl border border-red-100 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-slate-800">
+              <h3 className="text-base font-bold text-red-950">
                 الرسم البياني على مدار السنة ({year})
               </h3>
               <p className="text-xs text-slate-500">
@@ -417,7 +418,7 @@ function AnnualChartView({
             <select
               value={selectedDoctorKey}
               onChange={(e) => onSelectDoctorKey(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold bg-white text-slate-800"
+              className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold bg-white text-red-950 focus:outline-none focus:border-red-600"
             >
               <option value={allDoctorsKey}>جميع الأطباء</option>
               {doctorsComparison.map((doc) => (
@@ -437,8 +438,8 @@ function AnnualChartView({
             >
               <defs>
                 <linearGradient id="annualAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#0f766e" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="#0f766e" stopOpacity="0.02" />
+                  <stop offset="0%" stopColor="#b91c1c" stopOpacity="0.26" />
+                  <stop offset="100%" stopColor="#b91c1c" stopOpacity="0.02" />
                 </linearGradient>
               </defs>
 
@@ -452,7 +453,7 @@ function AnnualChartView({
                       y1={y}
                       x2={svgWidth - padRight}
                       y2={y}
-                      stroke="#e2e8f0"
+                      stroke="#fee2e2"
                       strokeDasharray="4 4"
                     />
                     <text
@@ -472,7 +473,7 @@ function AnnualChartView({
                 <path
                   d={linePath}
                   fill="none"
-                  stroke="#0f766e"
+                  stroke="#b91c1c"
                   strokeWidth="2.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -486,7 +487,7 @@ function AnnualChartView({
                     cy={pt.y}
                     r="4.2"
                     fill="#ffffff"
-                    stroke="#0f766e"
+                    stroke="#b91c1c"
                     strokeWidth="2.4"
                   />
                   {pt.value > 0 && (
@@ -494,7 +495,7 @@ function AnnualChartView({
                       x={pt.x}
                       y={Math.max(14, pt.y - 8)}
                       textAnchor="middle"
-                      className="fill-slate-700 text-[9px] font-bold"
+                      className="fill-red-950 text-[9px] font-bold"
                     >
                       {formatNumber(pt.value)}
                     </text>
@@ -514,9 +515,9 @@ function AnnualChartView({
         </div>
       </div>
 
-      <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+      <div className="bg-white p-5 rounded-xl border border-red-100 shadow-sm overflow-x-auto">
         <div className="mb-4">
-          <h3 className="text-base font-bold text-slate-800">
+          <h3 className="text-base font-bold text-red-950">
             إيراد كل طبيب على مدار السنة ({year}) — الأشهر 1 إلى 12
           </h3>
           <p className="text-xs text-slate-500">
@@ -526,14 +527,14 @@ function AnnualChartView({
 
         <table className="w-full text-right text-xs border-collapse min-w-[820px]">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+            <tr className="border-b border-red-100 bg-red-50/60 text-red-950">
               <th className="py-2.5 px-3 font-bold">الطبيب</th>
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
                 <th key={m} className="py-2.5 px-2 text-center font-bold">
                   {m}
                 </th>
               ))}
-              <th className="py-2.5 px-3 text-center font-bold text-teal-800">
+              <th className="py-2.5 px-3 text-center font-bold text-red-800">
                 إجمالي السنة
               </th>
             </tr>
@@ -549,7 +550,7 @@ function AnnualChartView({
               doctorsComparison.map((doc) => (
                 <tr
                   key={doc.key}
-                  className="border-b border-slate-100 hover:bg-slate-50"
+                  className="border-b border-red-50 hover:bg-red-50/30"
                 >
                   <td className="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">
                     {doc.name}
@@ -562,7 +563,7 @@ function AnnualChartView({
                       {formatNumber(val)}
                     </td>
                   ))}
-                  <td className="py-2.5 px-3 text-center font-bold text-teal-800 bg-teal-50/40">
+                  <td className="py-2.5 px-3 text-center font-bold text-red-800 bg-red-50/60">
                     {formatNumber(doc.total)}
                   </td>
                 </tr>
@@ -571,14 +572,14 @@ function AnnualChartView({
           </tbody>
           {doctorsComparison.length > 0 && (
             <tfoot>
-              <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
+              <tr className="border-t-2 border-red-200 bg-red-50/60 font-bold text-red-950">
                 <td className="py-2.5 px-3">إجمالي كل شهر</td>
                 {monthlySeries.map((m) => (
                   <td key={m.monthNum} className="py-2.5 px-2 text-center">
                     {formatNumber(m.allDoctorsValue)}
                   </td>
                 ))}
-                <td className="py-2.5 px-3 text-center text-emerald-700">
+                <td className="py-2.5 px-3 text-center text-red-800">
                   {formatNumber(totalYearRevenues)}
                 </td>
               </tr>
@@ -1855,19 +1856,19 @@ export default function App() {
     return (
       <div
         dir="rtl"
-        className="min-h-screen bg-slate-100 flex items-center justify-center p-4"
+        className="min-h-screen bg-[#fdf8f8] flex items-center justify-center p-4"
       >
         <form
           onSubmit={handleLogin}
-          className="bg-white rounded-2xl shadow-lg p-6 w-full max-w-sm space-y-4 border border-slate-200"
+          className="bg-white rounded-2xl shadow-lg p-6 w-full max-w-sm space-y-4 border border-red-100"
         >
           <div className="flex flex-col items-center text-center space-y-2">
             <img
               src="/logo.png"
               alt="شعار العيادة"
-              className="h-20 w-20 object-contain rounded-xl"
+              className="h-20 w-20 object-contain rounded-xl border border-red-100 p-1 bg-white"
             />
-            <h1 className="text-xl font-bold text-slate-800">
+            <h1 className="text-xl font-bold text-red-950">
               نظام إدارة عيادة الأسنان
             </h1>
             <p className="text-xs text-slate-500 whitespace-nowrap">
@@ -1879,7 +1880,7 @@ export default function App() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label className="block text-sm font-medium text-red-950 mb-1">
               اسم المستخدم
             </label>
             <input
@@ -1887,7 +1888,7 @@ export default function App() {
               list="clinic-users-list"
               value={staffName}
               onChange={(e) => setStaffName(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
               placeholder="أدخل الاسم"
               required
             />
@@ -1902,7 +1903,7 @@ export default function App() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
+            <label className="block text-sm font-medium text-red-950 mb-1">
               كلمة السر
             </label>
             <input
@@ -1910,19 +1911,21 @@ export default function App() {
               inputMode="numeric"
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-center tracking-widest text-lg"
+              className="w-full rounded-lg border border-red-200 px-3 py-2 text-center tracking-widest text-lg focus:outline-none focus:border-red-700"
               placeholder="••••"
               required
             />
           </div>
 
           {loginError && (
-            <p className="text-xs text-red-600 text-center">{loginError}</p>
+            <p className="text-xs text-red-700 text-center font-medium">
+              {loginError}
+            </p>
           )}
 
           <button
             type="submit"
-            className="w-full bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2.5 rounded-lg transition"
+            className="w-full bg-red-800 hover:bg-red-900 text-white font-semibold py-2.5 rounded-lg transition shadow-sm"
           >
             دخول
           </button>
@@ -1932,20 +1935,20 @@ export default function App() {
   }
 
   return (
-    <div dir="rtl" className="min-h-screen bg-slate-100 text-slate-800 pb-12">
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+    <div dir="rtl" className="min-h-screen bg-[#fdf8f8] text-slate-800 pb-12">
+      <header className="bg-white border-b-2 border-red-800/15 sticky top-0 z-20 shadow-sm">
         <div className="max-w-7xl mx-auto px-4 py-3 space-y-2.5">
           <div className="flex items-center gap-3">
             <img
               src="/logo.png"
               alt="شعار العيادة"
-              className="h-16 w-16 object-contain rounded-lg border border-slate-100 shrink-0"
+              className="h-16 w-16 object-contain rounded-lg border border-red-100 p-0.5 bg-white shrink-0"
             />
             <div className="min-w-0 flex-1 space-y-0.5 text-xs leading-snug">
-              <h1 className="text-sm md:text-base font-bold text-slate-900">
+              <h1 className="text-sm md:text-base font-bold text-red-950">
                 نظام إدارة عيادة الأسنان
               </h1>
-              <p className="text-slate-700 font-medium">
+              <p className="text-red-900 font-semibold">
                 {staffName} ({isAdmin ? "صلاحية الإدارة" : "صلاحية التمريض"})
               </p>
               <p className="text-slate-600 whitespace-nowrap">
@@ -1958,16 +1961,16 @@ export default function App() {
           </div>
 
           {isAdmin ? (
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 shrink-0">
-                <label className="text-xs font-medium text-slate-600">
+            <div className="pt-2 border-t border-red-100 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 bg-red-50/70 border border-red-200 rounded-lg px-2.5 py-1.5 shrink-0">
+                <label className="text-xs font-semibold text-red-900">
                   الشهر:
                 </label>
                 <input
                   type="month"
                   value={selectedAdminMonth}
                   onChange={(e) => setSelectedAdminMonth(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
+                  className="bg-transparent text-xs font-bold text-red-950 focus:outline-none"
                 />
               </div>
 
@@ -1978,7 +1981,7 @@ export default function App() {
                     onClick={() => setIsMenuOpen((prev) => !prev)}
                     aria-label="القائمة"
                     aria-expanded={isMenuOpen}
-                    className="w-full flex items-center justify-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 px-3 py-1.5 rounded-lg font-semibold transition"
+                    className="w-full flex items-center justify-center gap-1.5 text-xs bg-red-800 hover:bg-red-900 text-white px-3 py-1.5 rounded-lg font-semibold transition"
                   >
                     <HamburgerIcon />
                     <span>القائمة</span>
@@ -1987,7 +1990,7 @@ export default function App() {
                   {isMenuOpen && (
                     <div
                       dir="rtl"
-                      className="absolute left-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-30 text-xs"
+                      className="absolute left-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-red-100 py-1.5 z-30 text-xs"
                     >
                       <button
                         type="button"
@@ -1997,7 +2000,7 @@ export default function App() {
                           setDoctorAdminMessage({ type: "", text: "" });
                           setIsStaffModalOpen(true);
                         }}
-                        className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium"
+                        className="w-full text-right px-4 py-2.5 hover:bg-red-50 text-slate-800 font-medium"
                       >
                         الممرضات والأطباء
                       </button>
@@ -2010,7 +2013,7 @@ export default function App() {
                           setRentInput(String(clinicRent));
                           setIsRentModalOpen(true);
                         }}
-                        className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium"
+                        className="w-full text-right px-4 py-2.5 hover:bg-red-50 text-slate-800 font-medium"
                       >
                         تعديل إيجار العيادة
                       </button>
@@ -2022,12 +2025,12 @@ export default function App() {
                           setPasswordMessage({ type: "", text: "" });
                           setIsPasswordModalOpen(true);
                         }}
-                        className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-teal-800 font-medium"
+                        className="w-full text-right px-4 py-2.5 hover:bg-red-50 text-red-800 font-semibold"
                       >
                         تغيير كلمة السر
                       </button>
 
-                      <div className="my-1 border-t border-slate-100" />
+                      <div className="my-1 border-t border-red-100" />
 
                       <button
                         type="button"
@@ -2035,7 +2038,7 @@ export default function App() {
                           setIsMenuOpen(false);
                           setAdminTab("overview");
                         }}
-                        className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
+                        className="w-full text-right px-4 py-2 hover:bg-red-50 text-slate-700"
                       >
                         الملخص والتقارير والسجلات
                       </button>
@@ -2046,7 +2049,7 @@ export default function App() {
                           setIsMenuOpen(false);
                           setAdminTab("operations");
                         }}
-                        className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
+                        className="w-full text-right px-4 py-2 hover:bg-red-50 text-slate-700"
                       >
                         إضافة إيراد / مصروف / سحب
                       </button>
@@ -2057,7 +2060,7 @@ export default function App() {
                           setIsMenuOpen(false);
                           setAdminTab("analytics");
                         }}
-                        className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
+                        className="w-full text-right px-4 py-2 hover:bg-red-50 text-slate-700"
                       >
                         إحصائيات الأطباء والسنوية
                       </button>
@@ -2067,28 +2070,28 @@ export default function App() {
 
                 <button
                   onClick={handleLogout}
-                  className="w-full text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 px-3 py-1.5 rounded-lg font-medium transition"
+                  className="w-full text-xs bg-red-50 hover:bg-red-100 text-red-800 border border-red-200 px-3 py-1.5 rounded-lg font-semibold transition"
                 >
                   تسجيل خروج
                 </button>
               </div>
             </div>
           ) : (
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+            <div className="pt-2 border-t border-red-100 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setPasswordMessage({ type: "", text: "" });
                   setIsPasswordModalOpen(true);
                 }}
-                className="text-xs bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 rounded-lg font-medium"
+                className="text-xs bg-red-800 text-white hover:bg-red-900 px-3 py-1.5 rounded-lg font-medium"
               >
                 تغيير كلمة السر
               </button>
 
               <button
                 onClick={handleLogout}
-                className="text-xs bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg font-medium"
+                className="text-xs bg-red-50 text-red-800 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-lg font-medium"
               >
                 تسجيل خروج
               </button>
@@ -2100,17 +2103,17 @@ export default function App() {
       {isPasswordModalOpen && (
         <div
           dir="rtl"
-          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-red-950/40 flex items-center justify-center p-4"
         >
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">
+          <div className="bg-white rounded-2xl shadow-xl border border-red-100 w-full max-w-sm p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-red-100 pb-3">
+              <h3 className="text-sm font-bold text-red-950">
                 تغيير كلمة السر ({staffName})
               </h3>
               <button
                 type="button"
                 onClick={() => setIsPasswordModalOpen(false)}
-                className="text-xs text-slate-500 hover:text-slate-800 px-2 py-1 rounded"
+                className="text-xs text-slate-500 hover:text-red-800 px-2 py-1 rounded"
               >
                 إغلاق
               </button>
@@ -2132,7 +2135,7 @@ export default function App() {
                     })
                   }
                   placeholder="كلمة السر الحالية"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs focus:outline-none focus:border-red-700"
                   required
                 />
               </div>
@@ -2153,7 +2156,7 @@ export default function App() {
                       })
                     }
                     placeholder="الجديدة"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs focus:outline-none focus:border-red-700"
                     required
                   />
                 </div>
@@ -2172,7 +2175,7 @@ export default function App() {
                       })
                     }
                     placeholder="تأكيد الجديدة"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs focus:outline-none focus:border-red-700"
                     required
                   />
                 </div>
@@ -2183,7 +2186,7 @@ export default function App() {
                   className={`text-xs ${
                     passwordMessage.type === "success"
                       ? "text-emerald-700"
-                      : "text-rose-600"
+                      : "text-red-700"
                   }`}
                 >
                   {passwordMessage.text}
@@ -2193,14 +2196,14 @@ export default function App() {
               <div className="flex gap-2 pt-1">
                 <button
                   type="submit"
-                  className="flex-1 bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-xs transition"
+                  className="flex-1 bg-red-800 hover:bg-red-900 text-white font-semibold py-2 rounded-lg text-xs transition"
                 >
                   حفظ كلمة السر الجديدة
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsPasswordModalOpen(false)}
-                  className="px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs"
+                  className="px-3 bg-red-50 hover:bg-red-100 text-red-900 rounded-lg text-xs"
                 >
                   إلغاء
                 </button>
@@ -2213,17 +2216,17 @@ export default function App() {
       {isAdmin && isRentModalOpen && (
         <div
           dir="rtl"
-          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-red-950/40 flex items-center justify-center p-4"
         >
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-sm font-bold text-slate-900">
+          <div className="bg-white rounded-2xl shadow-xl border border-red-100 w-full max-w-md p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-red-100 pb-3">
+              <h3 className="text-sm font-bold text-red-950">
                 تعديل إيجار العيادة (الشهر {displayMonthOnly})
               </h3>
               <button
                 type="button"
                 onClick={() => setIsRentModalOpen(false)}
-                className="text-xs text-slate-500 hover:text-slate-800 px-2 py-1 rounded"
+                className="text-xs text-slate-500 hover:text-red-800 px-2 py-1 rounded"
               >
                 إغلاق
               </button>
@@ -2240,7 +2243,7 @@ export default function App() {
                 step="any"
                 value={rentInput}
                 onChange={(e) => setRentInput(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
                 placeholder="7000"
                 required
               />
@@ -2250,14 +2253,14 @@ export default function App() {
               <div className="flex gap-2 pt-1">
                 <button
                   type="submit"
-                  className="flex-1 bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-xs transition"
+                  className="flex-1 bg-red-800 hover:bg-red-900 text-white font-semibold py-2 rounded-lg text-xs transition"
                 >
                   حفظ الإيجار
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsRentModalOpen(false)}
-                  className="px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs"
+                  className="px-3 bg-red-50 hover:bg-red-100 text-red-900 rounded-lg text-xs"
                 >
                   إغلاق
                 </button>
@@ -2270,17 +2273,17 @@ export default function App() {
       {isAdmin && isStaffModalOpen && (
         <div
           dir="rtl"
-          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-red-950/40 flex items-center justify-center p-4"
         >
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-4xl max-h-[88vh] overflow-y-auto p-5 space-y-6">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3 sticky top-0 bg-white z-10">
-              <h3 className="text-base font-bold text-slate-900">
+          <div className="bg-white rounded-2xl shadow-xl border border-red-100 w-full max-w-4xl max-h-[88vh] overflow-y-auto p-5 space-y-6">
+            <div className="flex items-center justify-between border-b border-red-100 pb-3 sticky top-0 bg-white z-10">
+              <h3 className="text-base font-bold text-red-950">
                 إدارة الممرضات والأطباء والتعديل عليها
               </h3>
               <button
                 type="button"
                 onClick={() => setIsStaffModalOpen(false)}
-                className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium"
+                className="text-xs bg-red-50 hover:bg-red-100 text-red-900 px-3 py-1.5 rounded-lg font-medium"
               >
                 إغلاق
               </button>
@@ -2288,7 +2291,7 @@ export default function App() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-3">
-                <h4 className="text-sm font-bold text-slate-800">
+                <h4 className="text-sm font-bold text-red-950">
                   الممرضات (إضافة بمرتب / تعديل / إيقاف / مسح)
                 </h4>
                 <form onSubmit={handleAddNurse} className="flex gap-2">
@@ -2299,7 +2302,7 @@ export default function App() {
                       setNewNurseForm({ ...newNurseForm, name: e.target.value })
                     }
                     placeholder="اسم الممرضة الجديدة (الرمز: 0000)"
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="flex-1 rounded-lg border border-red-200 px-3 py-2 text-xs"
                     required
                   />
                   <input
@@ -2314,12 +2317,12 @@ export default function App() {
                       })
                     }
                     placeholder="المرتب"
-                    className="w-24 rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                    className="w-24 rounded-lg border border-red-200 px-2 py-2 text-xs"
                     required
                   />
                   <button
                     type="submit"
-                    className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-3 py-2 rounded-lg text-xs"
+                    className="bg-red-800 hover:bg-red-900 text-white font-semibold px-3 py-2 rounded-lg text-xs"
                   >
                     إضافة
                   </button>
@@ -2330,7 +2333,7 @@ export default function App() {
                     className={`text-xs ${
                       nurseAdminMessage.type === "success"
                         ? "text-emerald-700"
-                        : "text-rose-600"
+                        : "text-red-700"
                     }`}
                   >
                     {nurseAdminMessage.text}
@@ -2341,17 +2344,17 @@ export default function App() {
                   {nurses.map((n) => (
                     <div
                       key={n.name}
-                      className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 bg-[#fdf8f8] border border-red-100 rounded-lg px-3 py-2 text-xs"
                     >
                       <div className="flex items-center gap-1.5">
                         <span className="font-semibold">{n.name}</span>
-                        <span className="text-[11px] text-emerald-700 font-medium">
+                        <span className="text-[11px] text-red-800 font-medium">
                           ({formatNumber(n.salary ?? 0)})
                         </span>
                         <span
                           className={`text-[11px] px-1.5 py-0.5 rounded ${
                             n.active !== false
-                              ? "bg-emerald-100 text-emerald-800"
+                              ? "bg-teal-50 text-teal-800 border border-teal-200"
                               : "bg-amber-100 text-amber-800"
                           }`}
                         >
@@ -2374,12 +2377,12 @@ export default function App() {
                               [n.name]: e.target.value,
                             }))
                           }
-                          className="w-20 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] bg-white"
+                          className="w-20 rounded border border-red-200 px-1.5 py-0.5 text-[11px] bg-white"
                         />
                         <button
                           type="button"
                           onClick={() => handleUpdateNurseSalary(n.name)}
-                          className="text-teal-700 hover:underline text-[11px]"
+                          className="text-red-800 hover:underline text-[11px] font-medium"
                         >
                           حفظ
                         </button>
@@ -2393,7 +2396,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleDeleteNurse(n.name)}
-                          className="text-rose-600 hover:underline text-[11px]"
+                          className="text-red-600 hover:underline text-[11px]"
                         >
                           مسح
                         </button>
@@ -2404,7 +2407,7 @@ export default function App() {
               </div>
 
               <div className="space-y-3">
-                <h4 className="text-sm font-bold text-slate-800">
+                <h4 className="text-sm font-bold text-red-950">
                   الأطباء (إضافة / حذف)
                 </h4>
                 <form onSubmit={handleAddDoctor} className="flex gap-2">
@@ -2418,7 +2421,7 @@ export default function App() {
                       })
                     }
                     placeholder="اسم الطبيب الجديد"
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="flex-1 rounded-lg border border-red-200 px-3 py-2 text-xs"
                     required
                   />
                   <input
@@ -2433,13 +2436,13 @@ export default function App() {
                         sharePercent: e.target.value,
                       })
                     }
-                    className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-xs text-center"
+                    className="w-20 rounded-lg border border-red-200 px-2 py-2 text-xs text-center"
                     title="نسبة الطبيب (%)"
                     required
                   />
                   <button
                     type="submit"
-                    className="bg-sky-700 hover:bg-sky-800 text-white font-semibold px-3 py-2 rounded-lg text-xs"
+                    className="bg-red-800 hover:bg-red-900 text-white font-semibold px-3 py-2 rounded-lg text-xs"
                   >
                     إضافة
                   </button>
@@ -2450,7 +2453,7 @@ export default function App() {
                     className={`text-xs ${
                       doctorAdminMessage.type === "success"
                         ? "text-emerald-700"
-                        : "text-rose-600"
+                        : "text-red-700"
                     }`}
                   >
                     {doctorAdminMessage.text}
@@ -2461,18 +2464,18 @@ export default function App() {
                   {doctors.map((d) => (
                     <div
                       key={d.name}
-                      className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
+                      className="flex items-center justify-between bg-[#fdf8f8] border border-red-100 rounded-lg px-3 py-2 text-xs"
                     >
                       <div>
                         <span className="font-semibold">{d.name}</span>{" "}
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-red-800">
                           ({d.sharePercent ?? 40}%)
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleRemoveDoctor(d.name)}
-                        className="text-rose-600 hover:underline text-[11px]"
+                        className="text-red-600 hover:underline text-[11px]"
                       >
                         حذف
                       </button>
@@ -2487,7 +2490,7 @@ export default function App() {
 
       <main className="max-w-7xl mx-auto px-4 pt-6 space-y-6">
         {showLastThreeDaysLabReminder && (
-          <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl px-4 py-3 text-xs font-semibold flex items-center justify-between">
+          <div className="bg-red-50 border border-red-200 text-red-950 rounded-xl px-4 py-3 text-xs font-semibold flex items-center justify-between">
             <span>
               تنبيه نهاية الشهر: نحن في الثلاثة أيام الأخيرة من الشهر، يرجى
               إدخال قيمة المعمل لكل طبيب وحساب المرتب.
@@ -2496,14 +2499,14 @@ export default function App() {
         )}
 
         {isAdmin && (
-          <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 w-fit shadow-sm">
+          <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-xl border border-red-100 w-fit shadow-sm">
             <button
               type="button"
               onClick={() => setAdminTab("overview")}
               className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
                 adminTab === "overview"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-red-800 text-white"
+                  : "text-slate-700 hover:bg-red-50"
               }`}
             >
               الملخص والتقارير والسجلات
@@ -2513,8 +2516,8 @@ export default function App() {
               onClick={() => setAdminTab("operations")}
               className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
                 adminTab === "operations"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-red-800 text-white"
+                  : "text-slate-700 hover:bg-red-50"
               }`}
             >
               إضافة إيراد / مصروف / سحب ممرضة
@@ -2524,8 +2527,8 @@ export default function App() {
               onClick={() => setAdminTab("analytics")}
               className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
                 adminTab === "analytics"
-                  ? "bg-teal-700 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-red-800 text-white"
+                  : "text-slate-700 hover:bg-red-50"
               }`}
             >
               إحصائيات الأطباء والسنوية
@@ -2547,11 +2550,11 @@ export default function App() {
         {isAdmin && adminTab === "overview" && (
           <>
             <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <div className="bg-white p-4 rounded-xl border border-red-100 shadow-sm">
                 <p className="text-xs text-slate-500">
                   إجمالي إيرادات الشهر ({displayMonthOnly})
                 </p>
-                <p className="text-2xl font-bold text-slate-900 mt-1">
+                <p className="text-2xl font-bold text-red-950 mt-1">
                   {formatNumber(totalMonthRevenue)}
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
@@ -2560,9 +2563,9 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <div className="bg-white p-4 rounded-xl border border-red-100 shadow-sm">
                 <p className="text-xs text-slate-500">مرتبات الأطباء</p>
-                <p className="text-2xl font-bold text-sky-700 mt-1">
+                <p className="text-2xl font-bold text-red-800 mt-1">
                   {formatNumber(totalDoctorsSalaries)}
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
@@ -2570,9 +2573,9 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <div className="bg-white p-4 rounded-xl border border-red-100 shadow-sm">
                 <p className="text-xs text-slate-500">إجمالي المعمل للشهر</p>
-                <p className="text-2xl font-bold text-indigo-700 mt-1">
+                <p className="text-2xl font-bold text-teal-800 mt-1">
                   {formatNumber(labTotalsForMonth.total)}
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
@@ -2581,11 +2584,11 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <div className="bg-white p-4 rounded-xl border border-red-100 shadow-sm">
                 <p className="text-xs text-slate-500">
                   الإيجار + المصروفات (شاملة رواتب الأطباء والتمريض)
                 </p>
-                <p className="text-2xl font-bold text-amber-700 mt-1">
+                <p className="text-2xl font-bold text-amber-800 mt-1">
                   {formatNumber(
                     (Number(clinicRent) || 0) + combinedClinicExpenses
                   )}
@@ -2598,11 +2601,11 @@ export default function App() {
                 </p>
               </div>
 
-              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+              <div className="bg-white p-4 rounded-xl border border-red-100 shadow-sm">
                 <p className="text-xs text-slate-500">صافي ربح العيادة التقديري</p>
                 <p
                   className={`text-2xl font-bold mt-1 ${
-                    netClinicProfit >= 0 ? "text-emerald-700" : "text-rose-600"
+                    netClinicProfit >= 0 ? "text-teal-800" : "text-red-700"
                   }`}
                 >
                   {formatNumber(netClinicProfit)}
@@ -2610,10 +2613,10 @@ export default function App() {
               </div>
             </section>
 
-            <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-5">
+            <section className="bg-white p-5 rounded-xl border border-red-100 shadow-sm space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-bold text-slate-800">
+                  <h2 className="text-base font-bold text-red-950">
                     ملخص وتفاصيل الطبيب لشهر ({displayMonthOnly})
                   </h2>
                   <p className="text-xs text-slate-500">
@@ -2629,7 +2632,7 @@ export default function App() {
                   <select
                     value={selectedDoctorReport}
                     onChange={(e) => setSelectedDoctorReport(e.target.value)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold bg-white"
+                    className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold bg-white text-red-950 focus:outline-none focus:border-red-700"
                   >
                     {doctors.map((d) => (
                       <option key={d.name} value={d.name}>
@@ -2641,58 +2644,58 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-3">
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
                   <p className="text-[11px] text-slate-500">إجمالي الإيراد</p>
-                  <p className="text-base font-bold text-slate-900 mt-0.5">
+                  <p className="text-base font-bold text-red-950 mt-0.5">
                     {formatNumber(selectedDoctorDetails.totalRev)}
                   </p>
                 </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
                   <p className="text-[11px] text-slate-500">كاش / بطاقة</p>
                   <p className="text-xs font-bold text-slate-800 mt-1">
                     {formatNumber(selectedDoctorDetails.cash)} /{" "}
                     {formatNumber(selectedDoctorDetails.card)}
                   </p>
                 </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
                   <p className="text-[11px] text-slate-500">جهات عامة</p>
-                  <p className="text-base font-bold text-indigo-700 mt-0.5">
+                  <p className="text-base font-bold text-red-800 mt-0.5">
                     {formatNumber(selectedDoctorDetails.publicEntities)}
                   </p>
                 </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
                   <p className="text-[11px] text-slate-500">
                     نسبة الطبيب ({selectedDoctorDetails.shareRate}%)
                   </p>
-                  <p className="text-base font-bold text-sky-700 mt-0.5">
+                  <p className="text-base font-bold text-red-700 mt-0.5">
                     {formatNumber(selectedDoctorDetails.shareValue)}
                   </p>
                 </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
                   <p className="text-[11px] text-slate-500">المعمل بالكاش</p>
-                  <p className="text-base font-bold text-amber-700 mt-0.5">
+                  <p className="text-base font-bold text-amber-800 mt-0.5">
                     {formatNumber(selectedDoctorDetails.labCash)}
                   </p>
                 </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
                   <p className="text-[11px] text-slate-500">المعمل بالبطاقة</p>
-                  <p className="text-base font-bold text-amber-700 mt-0.5">
+                  <p className="text-base font-bold text-amber-800 mt-0.5">
                     {formatNumber(selectedDoctorDetails.labCard)}
                   </p>
                 </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
                   <p className="text-[11px] text-slate-500">المرتب</p>
-                  <p className="text-base font-bold text-emerald-700 mt-0.5">
+                  <p className="text-base font-bold text-teal-800 mt-0.5">
                     {formatNumber(selectedDoctorDetails.salary)}
                   </p>
                 </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
                   <p className="text-[11px] text-slate-500">المرتب بالكاش</p>
                   <p className="text-xs font-bold text-slate-800 mt-1">
                     {formatNumber(selectedDoctorDetails.salaryCash)}
                   </p>
                 </div>
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-lg p-3">
                   <p className="text-[11px] text-slate-500">المرتب بالبطاقة</p>
                   <p className="text-xs font-bold text-slate-800 mt-1">
                     {formatNumber(selectedDoctorDetails.salaryCard)}
@@ -2703,9 +2706,9 @@ export default function App() {
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
                 <form
                   onSubmit={handleSaveDoctorLab}
-                  className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3"
+                  className="bg-[#fdf8f8] border border-red-100 rounded-xl p-4 space-y-3"
                 >
-                  <h3 className="text-xs font-bold text-slate-800">
+                  <h3 className="text-xs font-bold text-red-950">
                     إدخال المعمل وحساب المرتب للطبيب (
                     {selectedDoctorDetails.cleanDocName}) — الشهر{" "}
                     {displayMonthOnly}
@@ -2722,7 +2725,7 @@ export default function App() {
                         value={labCashInput}
                         onChange={(e) => setLabCashInput(e.target.value)}
                         placeholder="0"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                        className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
                       />
                     </div>
                     <div>
@@ -2736,30 +2739,30 @@ export default function App() {
                         value={labCardInput}
                         onChange={(e) => setLabCardInput(e.target.value)}
                         placeholder="0"
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                        className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
                       />
                     </div>
                   </div>
                   <button
                     type="submit"
-                    className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-4 py-2 rounded-lg text-xs"
+                    className="bg-red-800 hover:bg-red-900 text-white font-semibold px-4 py-2 rounded-lg text-xs"
                   >
                     حفظ المعمل وحساب المرتب
                   </button>
                   {labSavedMessage && (
-                    <p className="text-xs text-emerald-700">{labSavedMessage}</p>
+                    <p className="text-xs text-teal-800">{labSavedMessage}</p>
                   )}
                 </form>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <div className="bg-[#fdf8f8] border border-red-100 rounded-xl p-4 space-y-2">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-slate-800">
+                    <h3 className="text-xs font-bold text-red-950">
                       رسالة الطبيب للنسخ
                     </h3>
                     <button
                       type="button"
                       onClick={handleCopyDoctorMessage}
-                      className="text-xs bg-sky-700 hover:bg-sky-800 text-white px-3 py-1 rounded-lg font-medium"
+                      className="text-xs bg-red-800 hover:bg-red-900 text-white px-3 py-1 rounded-lg font-medium"
                     >
                       نسخ الرسالة
                     </button>
@@ -2768,10 +2771,10 @@ export default function App() {
                     readOnly
                     rows={11}
                     value={selectedDoctorDetails.messageLines}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800"
+                    className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800"
                   />
                   {copyMessage && (
-                    <p className="text-xs text-emerald-700">{copyMessage}</p>
+                    <p className="text-xs text-teal-800">{copyMessage}</p>
                   )}
                 </div>
               </div>
@@ -2779,7 +2782,7 @@ export default function App() {
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 text-slate-500">
+                    <tr className="border-b border-red-100 text-slate-600 bg-red-50/40">
                       <th className="py-2 px-3">التاريخ</th>
                       <th className="py-2 px-3">نقدي</th>
                       <th className="py-2 px-3">بطاقة</th>
@@ -2803,7 +2806,7 @@ export default function App() {
                       selectedDoctorDetails.rows.map((r) => (
                         <tr
                           key={r.id}
-                          className="border-b border-slate-100 hover:bg-slate-50"
+                          className="border-b border-red-50 hover:bg-red-50/30"
                         >
                           <td className="py-2 px-3">{r.accounting_date}</td>
                           <td className="py-2 px-3">{r.cash_amount || 0}</td>
@@ -2824,9 +2827,9 @@ export default function App() {
               </div>
             </section>
 
-            <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+            <section className="bg-white p-5 rounded-xl border border-red-100 shadow-sm overflow-x-auto">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-bold text-slate-800">
+                <h2 className="text-base font-bold text-red-950">
                   سجل الإيرادات الكامل (الشهر {displayMonthOnly})
                 </h2>
                 {loading && (
@@ -2838,7 +2841,7 @@ export default function App() {
 
               <table className="w-full text-right text-sm border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-500 text-xs">
+                  <tr className="border-b border-red-100 text-slate-600 text-xs bg-red-50/40">
                     <th className="py-2.5 px-3">التاريخ</th>
                     <th className="py-2.5 px-3">الطبيب</th>
                     <th className="py-2.5 px-3">نقدي</th>
@@ -2863,7 +2866,7 @@ export default function App() {
                     revenues.map((row) => (
                       <tr
                         key={row.id}
-                        className="border-b border-slate-100 hover:bg-slate-50"
+                        className="border-b border-red-50 hover:bg-red-50/30"
                       >
                         <td className="py-2.5 px-3">{row.accounting_date}</td>
                         <td className="py-2.5 px-3 font-medium">
@@ -2882,7 +2885,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => startEditRevenue(row)}
-                            className="text-xs bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-md font-medium"
+                            className="text-xs bg-red-50 text-red-800 hover:bg-red-100 border border-red-200 px-2.5 py-1 rounded-md font-medium"
                           >
                             تعديل
                           </button>
@@ -2898,14 +2901,14 @@ export default function App() {
 
         {isAdmin && adminTab === "operations" && (
           <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-red-100 shadow-sm">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-bold text-slate-800">
+                <h2 className="text-base font-bold text-red-950">
                   {editingRevenueId
                     ? "تعديل سجل إيراد الطبيب"
                     : "إضافة إيراد يومي للطبيب"}
                 </h2>
-                <span className="text-xs bg-teal-50 text-teal-800 px-2.5 py-1 rounded-md border border-teal-200">
+                <span className="text-xs bg-red-50 text-red-800 px-2.5 py-1 rounded-md border border-red-200">
                   يبدأ اليوم الساعة 9:00 صباحاً
                 </span>
               </div>
@@ -2922,7 +2925,7 @@ export default function App() {
                     type="date"
                     value={accountingDate}
                     onChange={(e) => setAccountingDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
                   />
                 </div>
 
@@ -2935,7 +2938,7 @@ export default function App() {
                     onChange={(e) =>
                       setRevForm({ ...revForm, doctor_name: e.target.value })
                     }
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
                   >
                     {doctors.map((doc) => (
                       <option key={doc.name} value={doc.name}>
@@ -2958,7 +2961,7 @@ export default function App() {
                       setRevForm({ ...revForm, cash_amount: e.target.value })
                     }
                     placeholder="0"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
                   />
                 </div>
 
@@ -2975,7 +2978,7 @@ export default function App() {
                       setRevForm({ ...revForm, card_amount: e.target.value })
                     }
                     placeholder="0"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
                   />
                 </div>
 
@@ -2992,7 +2995,7 @@ export default function App() {
                       setRevForm({ ...revForm, unit_amount: e.target.value })
                     }
                     placeholder="0"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
                   />
                 </div>
 
@@ -3012,7 +3015,7 @@ export default function App() {
                       })
                     }
                     placeholder="0"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
                   />
                 </div>
 
@@ -3027,14 +3030,14 @@ export default function App() {
                       setRevForm({ ...revForm, notes: e.target.value })
                     }
                     placeholder="اختياري..."
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
                   />
                 </div>
 
                 <div className="sm:col-span-2 flex gap-2">
                   <button
                     type="submit"
-                    className="flex-1 bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2.5 rounded-lg text-sm transition"
+                    className="flex-1 bg-red-800 hover:bg-red-900 text-white font-semibold py-2.5 rounded-lg text-sm transition"
                   >
                     {editingRevenueId ? "حفظ التعديل" : "حفظ الإيراد"}
                   </button>
@@ -3042,7 +3045,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={cancelEditRevenue}
-                      className="px-4 bg-slate-200 hover:bg-slate-300 text-slate-800 font-medium py-2.5 rounded-lg text-sm"
+                      className="px-4 bg-red-50 hover:bg-red-100 text-red-900 font-medium py-2.5 rounded-lg text-sm"
                     >
                       إلغاء
                     </button>
@@ -3054,9 +3057,9 @@ export default function App() {
             <div className="space-y-5">
               <form
                 onSubmit={handleSaveNurseWithdrawal}
-                className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
+                className="bg-white p-4 rounded-xl border border-red-100 shadow-sm space-y-3"
               >
-                <h3 className="text-sm font-bold text-slate-800">
+                <h3 className="text-sm font-bold text-red-950">
                   إضافة سحب للممرضة
                 </h3>
                 <div className="grid grid-cols-2 gap-2">
@@ -3070,7 +3073,7 @@ export default function App() {
                       })
                     }
                     placeholder="اسم الممرضة"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="rounded-lg border border-red-200 px-3 py-2 text-xs"
                     required
                   />
                   <input
@@ -3085,7 +3088,7 @@ export default function App() {
                       })
                     }
                     placeholder="المبلغ"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="rounded-lg border border-red-200 px-3 py-2 text-xs"
                     required
                   />
                 </div>
@@ -3099,11 +3102,11 @@ export default function App() {
                     })
                   }
                   placeholder="ملاحظة (اختياري)"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs"
                 />
                 <button
                   type="submit"
-                  className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg text-xs transition"
+                  className="w-full bg-red-800 hover:bg-red-900 text-white font-semibold py-2 rounded-lg text-xs transition"
                 >
                   حفظ سحب الممرضة
                 </button>
@@ -3111,9 +3114,9 @@ export default function App() {
 
               <form
                 onSubmit={handleSaveExpense}
-                className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
+                className="bg-white p-4 rounded-xl border border-red-100 shadow-sm space-y-3"
               >
-                <h3 className="text-sm font-bold text-slate-800">
+                <h3 className="text-sm font-bold text-red-950">
                   إضافة مصروف للعيادة
                 </h3>
                 <div className="grid grid-cols-2 gap-2">
@@ -3127,7 +3130,7 @@ export default function App() {
                       })
                     }
                     placeholder="بيان / فئة المصروف"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="rounded-lg border border-red-200 px-3 py-2 text-xs"
                     required
                   />
                   <input
@@ -3139,7 +3142,7 @@ export default function App() {
                       setExpenseForm({ ...expenseForm, amount: e.target.value })
                     }
                     placeholder="المبلغ"
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="rounded-lg border border-red-200 px-3 py-2 text-xs"
                     required
                   />
                 </div>
@@ -3150,11 +3153,11 @@ export default function App() {
                     setExpenseForm({ ...expenseForm, notes: e.target.value })
                   }
                   placeholder="تفاصيل إضافية (اختياري)"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs"
                 />
                 <button
                   type="submit"
-                  className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2 rounded-lg text-xs transition"
+                  className="w-full bg-red-950 hover:bg-black text-white font-semibold py-2 rounded-lg text-xs transition"
                 >
                   حفظ المصروف
                 </button>
@@ -3166,14 +3169,14 @@ export default function App() {
         {isNurse && (
           <>
             <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-red-100 shadow-sm">
                 <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-base font-bold text-slate-800">
+                  <h2 className="text-base font-bold text-red-950">
                     {editingRevenueId
                       ? "تعديل سجل إيراد الطبيب"
                       : "تسجيل إيراد يومي للطبيب"}
                   </h2>
-                  <span className="text-xs bg-teal-50 text-teal-800 px-2.5 py-1 rounded-md border border-teal-200">
+                  <span className="text-xs bg-red-50 text-red-800 px-2.5 py-1 rounded-md border border-red-200">
                     يبدأ اليوم الساعة 9:00 صباحاً
                   </span>
                 </div>
@@ -3190,7 +3193,7 @@ export default function App() {
                       type="date"
                       value={accountingDate}
                       disabled
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-slate-100 text-slate-700 cursor-not-allowed"
+                      className="w-full rounded-lg border border-red-100 px-3 py-2 text-sm bg-red-50/40 text-slate-700 cursor-not-allowed"
                     />
                   </div>
 
@@ -3203,7 +3206,7 @@ export default function App() {
                       onChange={(e) =>
                         setRevForm({ ...revForm, doctor_name: e.target.value })
                       }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white"
                     >
                       {doctors.map((doc) => (
                         <option key={doc.name} value={doc.name}>
@@ -3226,7 +3229,7 @@ export default function App() {
                         setRevForm({ ...revForm, cash_amount: e.target.value })
                       }
                       placeholder="0"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm"
                     />
                   </div>
 
@@ -3243,7 +3246,7 @@ export default function App() {
                         setRevForm({ ...revForm, card_amount: e.target.value })
                       }
                       placeholder="0"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm"
                     />
                   </div>
 
@@ -3260,7 +3263,7 @@ export default function App() {
                         setRevForm({ ...revForm, unit_amount: e.target.value })
                       }
                       placeholder="0"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm"
                     />
                   </div>
 
@@ -3280,7 +3283,7 @@ export default function App() {
                         })
                       }
                       placeholder="0"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm"
                     />
                   </div>
 
@@ -3295,14 +3298,14 @@ export default function App() {
                         setRevForm({ ...revForm, notes: e.target.value })
                       }
                       placeholder="اختياري..."
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm"
                     />
                   </div>
 
                   <div className="sm:col-span-2 flex gap-2">
                     <button
                       type="submit"
-                      className="flex-1 bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2.5 rounded-lg text-sm transition"
+                      className="flex-1 bg-red-800 hover:bg-red-900 text-white font-semibold py-2.5 rounded-lg text-sm transition"
                     >
                       {editingRevenueId ? "حفظ التعديل" : "حفظ الإيراد"}
                     </button>
@@ -3310,7 +3313,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={cancelEditRevenue}
-                        className="px-4 bg-slate-200 hover:bg-slate-300 text-slate-800 font-medium py-2.5 rounded-lg text-sm"
+                        className="px-4 bg-red-50 hover:bg-red-100 text-red-900 font-medium py-2.5 rounded-lg text-sm"
                       >
                         إلغاء
                       </button>
@@ -3322,9 +3325,9 @@ export default function App() {
               <div className="space-y-5">
                 <form
                   onSubmit={handleSaveNurseWithdrawal}
-                  className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
+                  className="bg-white p-4 rounded-xl border border-red-100 shadow-sm space-y-3"
                 >
-                  <h3 className="text-sm font-bold text-slate-800">
+                  <h3 className="text-sm font-bold text-red-950">
                     تسجيل سحب الممرضة
                   </h3>
                   <div className="grid grid-cols-2 gap-2">
@@ -3332,7 +3335,7 @@ export default function App() {
                       type="text"
                       value={nurseWithdrawalForm.nurse_name}
                       disabled
-                      className="rounded-lg border border-slate-300 px-3 py-2 text-xs bg-slate-100"
+                      className="rounded-lg border border-red-100 px-3 py-2 text-xs bg-red-50/40"
                       required
                     />
                     <input
@@ -3347,7 +3350,7 @@ export default function App() {
                         })
                       }
                       placeholder="المبلغ"
-                      className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                      className="rounded-lg border border-red-200 px-3 py-2 text-xs"
                       required
                     />
                   </div>
@@ -3361,11 +3364,11 @@ export default function App() {
                       })
                     }
                     placeholder="ملاحظة (اختياري)"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs"
                   />
                   <button
                     type="submit"
-                    className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg text-xs transition"
+                    className="w-full bg-red-800 hover:bg-red-900 text-white font-semibold py-2 rounded-lg text-xs transition"
                   >
                     حفظ سحب الممرضة
                   </button>
@@ -3373,9 +3376,9 @@ export default function App() {
 
                 <form
                   onSubmit={handleSaveExpense}
-                  className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
+                  className="bg-white p-4 rounded-xl border border-red-100 shadow-sm space-y-3"
                 >
-                  <h3 className="text-sm font-bold text-slate-800">
+                  <h3 className="text-sm font-bold text-red-950">
                     تسجيل مصروف للعيادة
                   </h3>
                   <div className="grid grid-cols-2 gap-2">
@@ -3389,7 +3392,7 @@ export default function App() {
                         })
                       }
                       placeholder="بيان / فئة المصروف"
-                      className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                      className="rounded-lg border border-red-200 px-3 py-2 text-xs"
                       required
                     />
                     <input
@@ -3404,7 +3407,7 @@ export default function App() {
                         })
                       }
                       placeholder="المبلغ"
-                      className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                      className="rounded-lg border border-red-200 px-3 py-2 text-xs"
                       required
                     />
                   </div>
@@ -3415,11 +3418,11 @@ export default function App() {
                       setExpenseForm({ ...expenseForm, notes: e.target.value })
                     }
                     placeholder="تفاصيل إضافية (اختياري)"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs"
                   />
                   <button
                     type="submit"
-                    className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2 rounded-lg text-xs transition"
+                    className="w-full bg-red-950 hover:bg-black text-white font-semibold py-2 rounded-lg text-xs transition"
                   >
                     حفظ المصروف
                   </button>
@@ -3427,9 +3430,9 @@ export default function App() {
               </div>
             </section>
 
-            <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+            <section className="bg-white p-5 rounded-xl border border-red-100 shadow-sm overflow-x-auto">
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-base font-bold text-slate-800">
+                <h2 className="text-base font-bold text-red-950">
                   سجل إيراداتي ({staffName}) — الشهر {displayMonthOnly}
                 </h2>
                 {loading && (
@@ -3441,7 +3444,7 @@ export default function App() {
 
               <table className="w-full text-right text-sm border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-500 text-xs">
+                  <tr className="border-b border-red-100 text-slate-600 text-xs bg-red-50/40">
                     <th className="py-2.5 px-3">التاريخ</th>
                     <th className="py-2.5 px-3">الطبيب</th>
                     <th className="py-2.5 px-3">نقدي</th>
@@ -3466,7 +3469,7 @@ export default function App() {
                     revenues.map((row) => (
                       <tr
                         key={row.id}
-                        className="border-b border-slate-100 hover:bg-slate-50"
+                        className="border-b border-red-50 hover:bg-red-50/30"
                       >
                         <td className="py-2.5 px-3">{row.accounting_date}</td>
                         <td className="py-2.5 px-3 font-medium">
@@ -3485,7 +3488,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => startEditRevenue(row)}
-                            className="text-xs bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-md font-medium"
+                            className="text-xs bg-red-50 text-red-800 hover:bg-red-100 border border-red-200 px-2.5 py-1 rounded-md font-medium"
                           >
                             تعديل
                           </button>
