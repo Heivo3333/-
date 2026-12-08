@@ -32,7 +32,6 @@ const INITIAL_DOCTORS = [
   { id: null, name: "تسنيم", sharePercent: 40 },
 ];
 
-// لوحة ألوان مستوحاة من الشعار الأحمر وعيادة الأسنان الطبية
 const DOCTOR_PALETTE = [
   "#991b1b",
   "#be123c",
@@ -1866,7 +1865,7 @@ export default function App() {
             <img
               src="/logo.png"
               alt="شعار العيادة"
-              className="h-20 w-20 object-contain rounded-xl border border-red-100 p-1 bg-white"
+              className="h-24 w-24 aspect-square object-contain rounded-2xl border border-red-200 p-1.5 bg-neutral-950 shadow-sm"
             />
             <h1 className="text-xl font-bold text-red-950">
               نظام إدارة عيادة الأسنان
@@ -1942,7 +1941,7 @@ export default function App() {
             <img
               src="/logo.png"
               alt="شعار العيادة"
-              className="h-16 w-16 object-contain rounded-lg border border-red-100 p-0.5 bg-white shrink-0"
+              className="h-16 w-16 aspect-square object-contain rounded-xl border border-red-200 p-1 bg-neutral-950 shrink-0"
             />
             <div className="min-w-0 flex-1 space-y-0.5 text-xs leading-snug">
               <h1 className="text-sm md:text-base font-bold text-red-950">
