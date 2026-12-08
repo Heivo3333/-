@@ -257,7 +257,10 @@ export default function App() {
   const [deletedDoctors, setDeletedDoctors] = useState(() => loadDeletedDoctors());
   const [doctors, setDoctors] = useState(() => loadDoctors());
 
+  const [adminTab, setAdminTab] = useState("overview");
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
+  const [isRentModalOpen, setIsRentModalOpen] = useState(false);
 
   const [role, setRole] = useState(() => {
     const savedRole = localStorage.getItem("clinic_role") || "";
@@ -693,6 +696,8 @@ export default function App() {
     setPinInput("");
     setEditingRevenueId(null);
     setIsPasswordModalOpen(false);
+    setIsStaffModalOpen(false);
+    setIsRentModalOpen(false);
     setPasswordMessage({ type: "", text: "" });
     localStorage.removeItem("clinic_role");
   }
@@ -1082,6 +1087,7 @@ export default function App() {
   }
 
   function startEditRevenue(row) {
+    if (isAdmin) setAdminTab("operations");
     setEditingRevenueId(row.id);
     const cleanDoc = cleanDoctorTitle(row.doctor_name || "");
     setRevForm({
@@ -1171,25 +1177,33 @@ export default function App() {
     () => revenues.reduce((acc, r) => acc + (Number(r.cash_amount) || 0), 0),
     [revenues]
   );
-  const totalCard = useMemo(
-    () => revenues.reduce((acc, r) => acc + (Number(r.card_amount) || 0), 0),
-    [revenues]
-  );
   const totalPublicEntities = useMemo(
     () => revenues.reduce((acc, r) => acc + (Number(r.unit_amount) || 0), 0),
     [revenues]
   );
+  const totalCard = useMemo(
+    () =>
+      revenues.reduce(
+        (acc, r) =>
+          acc + (Number(r.card_amount) || 0) + (Number(r.unit_amount) || 0),
+        0
+      ),
+    [revenues]
+  );
   const totalMonthRevenue = totalCash + totalCard;
 
-  const totalMonthLabFees = useMemo(() => {
-    let sum = 0;
+  const labTotalsForMonth = useMemo(() => {
+    let cashSum = 0;
+    let cardSum = 0;
     for (const [compoundKey, val] of Object.entries(labFeesByMonthDoctor)) {
       const [mPrefix] = compoundKey.split("__");
       if (mPrefix === activeMonthPrefix) {
-        sum += normalizeLabEntry(val).total;
+        const e = normalizeLabEntry(val);
+        cashSum += e.cash;
+        cardSum += e.card;
       }
     }
-    return sum;
+    return { cash: cashSum, card: cardSum, total: cashSum + cardSum };
   }, [labFeesByMonthDoctor, activeMonthPrefix]);
 
   const totalDoctorsSalaries = useMemo(() => {
@@ -1207,7 +1221,9 @@ export default function App() {
     for (const r of revenues) {
       const docKey = normalizeArabicName(r.doctor_name || "");
       const revAmount =
-        (Number(r.cash_amount) || 0) + (Number(r.card_amount) || 0);
+        (Number(r.cash_amount) || 0) +
+        (Number(r.card_amount) || 0) +
+        (Number(r.unit_amount) || 0);
       const wAmount = Number(r.withdrawal_amount) || 0;
       revByDoctor.set(docKey, (revByDoctor.get(docKey) || 0) + revAmount);
       withdrawalsByDoctor.set(
@@ -1284,7 +1300,11 @@ export default function App() {
     );
 
     const cash = rows.reduce((sum, r) => sum + (Number(r.cash_amount) || 0), 0);
-    const card = rows.reduce((sum, r) => sum + (Number(r.card_amount) || 0), 0);
+    const card = rows.reduce(
+      (sum, r) =>
+        sum + (Number(r.card_amount) || 0) + (Number(r.unit_amount) || 0),
+      0
+    );
     const publicEntities = rows.reduce(
       (sum, r) => sum + (Number(r.unit_amount) || 0),
       0
@@ -1302,7 +1322,6 @@ export default function App() {
     const labEntry = normalizeLabEntry(labFeesByMonthDoctor[labKey]);
     const labCash = labEntry.cash;
     const labCard = labEntry.card;
-    const labTotal = labCash + labCard;
 
     let withdrawalCash = 0;
     let withdrawalCard = 0;
@@ -1325,7 +1344,6 @@ export default function App() {
       `إجمالي الكاش: ${formatNumber(cash)}`,
       `إجمالي البطاقة: ${formatNumber(card)}`,
       `الجهات العامة: ${formatNumber(publicEntities)}`,
-      `إجمالي المعمل: ${formatNumber(labTotal)}`,
       `المعمل بالكاش: ${formatNumber(labCash)}`,
       `المعمل بالبطاقة: ${formatNumber(labCard)}`,
       `سحب الدكتور: ${formatNumber(doctorWithdrawals)}`,
@@ -1346,7 +1364,6 @@ export default function App() {
       shareValue,
       labCash,
       labCard,
-      labTotal,
       salary,
       salaryCash,
       salaryCard,
@@ -1462,19 +1479,45 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {isAdmin && (
-              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-                <label className="text-xs font-medium text-slate-600">
-                  الشهر:
-                </label>
-                <input
-                  type="month"
-                  value={selectedAdminMonth}
-                  onChange={(e) => setSelectedAdminMonth(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
-                />
-              </div>
+              <>
+                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                  <label className="text-xs font-medium text-slate-600">
+                    الشهر:
+                  </label>
+                  <input
+                    type="month"
+                    value={selectedAdminMonth}
+                    onChange={(e) => setSelectedAdminMonth(e.target.value)}
+                    className="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNurseAdminMessage({ type: "", text: "" });
+                    setDoctorAdminMessage({ type: "", text: "" });
+                    setIsStaffModalOpen(true);
+                  }}
+                  className="text-xs bg-sky-50 text-sky-800 hover:bg-sky-100 border border-sky-200 px-3 py-1.5 rounded-lg font-medium"
+                >
+                  الممرضات والأطباء
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRentMessage("");
+                    setRentInput(String(clinicRent));
+                    setIsRentModalOpen(true);
+                  }}
+                  className="text-xs bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-lg font-medium"
+                >
+                  تعديل إيجار العيادة
+                </button>
+              </>
             )}
 
             <button
@@ -1611,6 +1654,281 @@ export default function App() {
         </div>
       )}
 
+      {isAdmin && isRentModalOpen && (
+        <div
+          dir="rtl"
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold text-slate-900">
+                تعديل إيجار العيادة ({activeMonthPrefix})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsRentModalOpen(false)}
+                className="text-xs text-slate-500 hover:text-slate-800 px-2 py-1 rounded"
+              >
+                إغلاق
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveClinicRent} className="space-y-3">
+              <p className="text-xs text-slate-500">
+                الإيجار الحالي: <strong>{formatNumber(clinicRent)}</strong>{" "}
+                دينار — يُخصم عند احتساب صافي ربح العيادة.
+              </p>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={rentInput}
+                onChange={(e) => setRentInput(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                placeholder="7000"
+                required
+              />
+              {rentMessage && (
+                <p className="text-xs text-emerald-700">{rentMessage}</p>
+              )}
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="submit"
+                  className="flex-1 bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2 rounded-lg text-xs transition"
+                >
+                  حفظ الإيجار
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsRentModalOpen(false)}
+                  className="px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs"
+                >
+                  إغلاق
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {isAdmin && isStaffModalOpen && (
+        <div
+          dir="rtl"
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-4xl max-h-[88vh] overflow-y-auto p-5 space-y-6">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 sticky top-0 bg-white z-10">
+              <h3 className="text-base font-bold text-slate-900">
+                إدارة الممرضات والأطباء والتعديل عليها
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsStaffModalOpen(false)}
+                className="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium"
+              >
+                إغلاق
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-3">
+                <h4 className="text-sm font-bold text-slate-800">
+                  الممرضات (إضافة بمرتب / تعديل / إيقاف / مسح)
+                </h4>
+                <form onSubmit={handleAddNurse} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newNurseForm.name}
+                    onChange={(e) =>
+                      setNewNurseForm({ ...newNurseForm, name: e.target.value })
+                    }
+                    placeholder="اسم الممرضة الجديدة (الرمز: 0000)"
+                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    required
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={newNurseForm.salary}
+                    onChange={(e) =>
+                      setNewNurseForm({
+                        ...newNurseForm,
+                        salary: e.target.value,
+                      })
+                    }
+                    placeholder="المرتب"
+                    className="w-24 rounded-lg border border-slate-300 px-2 py-2 text-xs"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-3 py-2 rounded-lg text-xs"
+                  >
+                    إضافة
+                  </button>
+                </form>
+
+                {nurseAdminMessage.text && (
+                  <p
+                    className={`text-xs ${
+                      nurseAdminMessage.type === "success"
+                        ? "text-emerald-700"
+                        : "text-rose-600"
+                    }`}
+                  >
+                    {nurseAdminMessage.text}
+                  </p>
+                )}
+
+                <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                  {nurses.map((n) => (
+                    <div
+                      key={n.name}
+                      className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold">{n.name}</span>
+                        <span className="text-[11px] text-emerald-700 font-medium">
+                          ({formatNumber(n.salary ?? 0)})
+                        </span>
+                        <span
+                          className={`text-[11px] px-1.5 py-0.5 rounded ${
+                            n.active !== false
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {n.active !== false ? "نشط" : "موقوف"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={
+                            salaryEdits[n.name] !== undefined
+                              ? salaryEdits[n.name]
+                              : String(n.salary ?? 0)
+                          }
+                          onChange={(e) =>
+                            setSalaryEdits((prev) => ({
+                              ...prev,
+                              [n.name]: e.target.value,
+                            }))
+                          }
+                          className="w-20 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateNurseSalary(n.name)}
+                          className="text-teal-700 hover:underline text-[11px]"
+                        >
+                          حفظ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleNurseActive(n.name)}
+                          className="text-amber-700 hover:underline text-[11px]"
+                        >
+                          {n.active !== false ? "إيقاف" : "تفعيل"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteNurse(n.name)}
+                          className="text-rose-600 hover:underline text-[11px]"
+                        >
+                          مسح
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h4 className="text-sm font-bold text-slate-800">
+                  الأطباء (إضافة / حذف)
+                </h4>
+                <form onSubmit={handleAddDoctor} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newDoctorForm.name}
+                    onChange={(e) =>
+                      setNewDoctorForm({
+                        ...newDoctorForm,
+                        name: e.target.value,
+                      })
+                    }
+                    placeholder="اسم الطبيب الجديد"
+                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    required
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="any"
+                    value={newDoctorForm.sharePercent}
+                    onChange={(e) =>
+                      setNewDoctorForm({
+                        ...newDoctorForm,
+                        sharePercent: e.target.value,
+                      })
+                    }
+                    className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-xs text-center"
+                    title="نسبة الطبيب (%)"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    className="bg-sky-700 hover:bg-sky-800 text-white font-semibold px-3 py-2 rounded-lg text-xs"
+                  >
+                    إضافة
+                  </button>
+                </form>
+
+                {doctorAdminMessage.text && (
+                  <p
+                    className={`text-xs ${
+                      doctorAdminMessage.type === "success"
+                        ? "text-emerald-700"
+                        : "text-rose-600"
+                    }`}
+                  >
+                    {doctorAdminMessage.text}
+                  </p>
+                )}
+
+                <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                  {doctors.map((d) => (
+                    <div
+                      key={d.name}
+                      className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
+                    >
+                      <div>
+                        <span className="font-semibold">{d.name}</span>{" "}
+                        <span className="text-[11px] text-slate-500">
+                          ({d.sharePercent ?? 40}%)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDoctor(d.name)}
+                        className="text-rose-600 hover:underline text-[11px]"
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <main className="max-w-7xl mx-auto px-4 pt-6 space-y-6">
         {showLastThreeDaysLabReminder && (
           <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl px-4 py-3 text-xs font-semibold flex items-center justify-between">
@@ -1622,369 +1940,391 @@ export default function App() {
         )}
 
         {isAdmin && (
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-              <p className="text-xs text-slate-500">
-                إجمالي إيرادات الشهر ({activeMonthPrefix})
-              </p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">
-                {formatNumber(totalMonthRevenue)}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                نقدي: {formatNumber(totalCash)} | بطاقة:{" "}
-                {formatNumber(totalCard)} | جهات عامة:{" "}
-                {formatNumber(totalPublicEntities)}
-              </p>
-            </div>
-
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-              <p className="text-xs text-slate-500">مرتبات الأطباء</p>
-              <p className="text-2xl font-bold text-sky-700 mt-1">
-                {formatNumber(totalDoctorsSalaries)}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                مضافة إلى مصاريف العيادة
-              </p>
-            </div>
-
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-              <p className="text-xs text-slate-500">إجمالي المعمل</p>
-              <p className="text-2xl font-bold text-indigo-700 mt-1">
-                {formatNumber(totalMonthLabFees)}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                مجموع المعمل للشهر ({activeMonthPrefix})
-              </p>
-            </div>
-
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-              <p className="text-xs text-slate-500">
-                الإيجار + المصروفات (شاملة رواتب الأطباء والتمريض)
-              </p>
-              <p className="text-2xl font-bold text-amber-700 mt-1">
-                {formatNumber((Number(clinicRent) || 0) + combinedClinicExpenses)}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                إيجار: {formatNumber(clinicRent)} | مصروفات:{" "}
-                {formatNumber(totalExpenses)} | أطباء:{" "}
-                {formatNumber(totalDoctorsSalaries)} | تمريض:{" "}
-                {formatNumber(totalNursesSalaries)}
-              </p>
-            </div>
-
-            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-              <p className="text-xs text-slate-500">صافي ربح العيادة التقديري</p>
-              <p
-                className={`text-2xl font-bold mt-1 ${
-                  netClinicProfit >= 0 ? "text-emerald-700" : "text-rose-600"
-                }`}
-              >
-                {formatNumber(netClinicProfit)}
-              </p>
-            </div>
-          </section>
+          <div className="flex items-center gap-2 bg-white p-1.5 rounded-xl border border-slate-200 w-fit shadow-sm">
+            <button
+              type="button"
+              onClick={() => setAdminTab("overview")}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+                adminTab === "overview"
+                  ? "bg-teal-700 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              الملخص والتقارير والسجلات
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminTab("operations")}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+                adminTab === "operations"
+                  ? "bg-teal-700 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              إضافة إيراد / مصروف / سحب ممرضة
+            </button>
+          </div>
         )}
 
-        {isAdmin && (
-          <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-800">
-                  ملخص وتفاصيل الطبيب لشهر ({activeMonthPrefix})
-                </h2>
+        {isAdmin && adminTab === "overview" && (
+          <>
+            <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
                 <p className="text-xs text-slate-500">
-                  اختر الشهر من الأعلى ثم اختر الطبيب لإدخال المعمل (كاش/بطاقة)
-                  وحساب المرتب ونسخ الرسالة ومراجعة مرتبات التمريض
+                  إجمالي إيرادات الشهر ({activeMonthPrefix})
+                </p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">
+                  {formatNumber(totalMonthRevenue)}
+                </p>
+                <p className="text-xs text-slate-400 mt-1">
+                  نقدي: {formatNumber(totalCash)} | بطاقة (شاملة الجهات العامة):{" "}
+                  {formatNumber(totalCard)}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <label className="text-xs font-medium text-slate-600">
-                  الطبيب:
-                </label>
-                <select
-                  value={selectedDoctorReport}
-                  onChange={(e) => setSelectedDoctorReport(e.target.value)}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold bg-white"
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500">مرتبات الأطباء</p>
+                <p className="text-2xl font-bold text-sky-700 mt-1">
+                  {formatNumber(totalDoctorsSalaries)}
+                </p>
+                <p className="text-xs text-slate-400 mt-1">
+                  مضافة إلى مصاريف العيادة
+                </p>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500">إجمالي المعمل للشهر</p>
+                <p className="text-2xl font-bold text-indigo-700 mt-1">
+                  {formatNumber(labTotalsForMonth.total)}
+                </p>
+                <p className="text-xs text-slate-400 mt-1">
+                  كاش: {formatNumber(labTotalsForMonth.cash)} | بطاقة:{" "}
+                  {formatNumber(labTotalsForMonth.card)}
+                </p>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500">
+                  الإيجار + المصروفات (شاملة رواتب الأطباء والتمريض)
+                </p>
+                <p className="text-2xl font-bold text-amber-700 mt-1">
+                  {formatNumber(
+                    (Number(clinicRent) || 0) + combinedClinicExpenses
+                  )}
+                </p>
+                <p className="text-xs text-slate-400 mt-1">
+                  إيجار: {formatNumber(clinicRent)} | مصروفات:{" "}
+                  {formatNumber(totalExpenses)} | أطباء:{" "}
+                  {formatNumber(totalDoctorsSalaries)} | تمريض:{" "}
+                  {formatNumber(totalNursesSalaries)}
+                </p>
+              </div>
+
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500">صافي ربح العيادة التقديري</p>
+                <p
+                  className={`text-2xl font-bold mt-1 ${
+                    netClinicProfit >= 0 ? "text-emerald-700" : "text-rose-600"
+                  }`}
                 >
-                  {doctors.map((d) => (
-                    <option key={d.name} value={d.name}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
+                  {formatNumber(netClinicProfit)}
+                </p>
               </div>
-            </div>
+            </section>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-3">
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">إجمالي الإيراد</p>
-                <p className="text-base font-bold text-slate-900 mt-0.5">
-                  {formatNumber(selectedDoctorDetails.totalRev)}
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">كاش / بطاقة</p>
-                <p className="text-xs font-bold text-slate-800 mt-1">
-                  {formatNumber(selectedDoctorDetails.cash)} /{" "}
-                  {formatNumber(selectedDoctorDetails.card)}
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">جهات عامة</p>
-                <p className="text-base font-bold text-indigo-700 mt-0.5">
-                  {formatNumber(selectedDoctorDetails.publicEntities)}
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">
-                  نسبة الطبيب ({selectedDoctorDetails.shareRate}%)
-                </p>
-                <p className="text-base font-bold text-sky-700 mt-0.5">
-                  {formatNumber(selectedDoctorDetails.shareValue)}
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">إجمالي المعمل</p>
-                <p className="text-base font-bold text-amber-700 mt-0.5">
-                  {formatNumber(selectedDoctorDetails.labTotal)}
-                </p>
-                <p className="text-[10px] text-slate-400">
-                  كاش: {formatNumber(selectedDoctorDetails.labCash)} | بطاقة:{" "}
-                  {formatNumber(selectedDoctorDetails.labCard)}
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">سحب الدكتور</p>
-                <p className="text-base font-bold text-rose-700 mt-0.5">
-                  {formatNumber(selectedDoctorDetails.doctorWithdrawals)}
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">المرتب</p>
-                <p className="text-base font-bold text-emerald-700 mt-0.5">
-                  {formatNumber(selectedDoctorDetails.salary)}
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">المرتب بالكاش</p>
-                <p className="text-xs font-bold text-slate-800 mt-1">
-                  {formatNumber(selectedDoctorDetails.salaryCash)}
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">المرتب بالبطاقة</p>
-                <p className="text-xs font-bold text-slate-800 mt-1">
-                  {formatNumber(selectedDoctorDetails.salaryCard)}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
-              <form
-                onSubmit={handleSaveDoctorLab}
-                className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3"
-              >
-                <h3 className="text-xs font-bold text-slate-800">
-                  إدخال المعمل وحساب المرتب للطبيب (
-                  {selectedDoctorDetails.cleanDocName}) — {activeMonthPrefix}
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
-                      المعمل بالكاش
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={labCashInput}
-                      onChange={(e) => setLabCashInput(e.target.value)}
-                      placeholder="0"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] text-slate-600 mb-1">
-                      المعمل بالبطاقة
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={labCardInput}
-                      onChange={(e) => setLabCardInput(e.target.value)}
-                      placeholder="0"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
-                    />
-                  </div>
+            <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-slate-800">
+                    ملخص وتفاصيل الطبيب لشهر ({activeMonthPrefix})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    اختر الشهر من الأعلى ثم اختر الطبيب لإدخال المعمل (كاش/بطاقة)
+                    وحساب المرتب ونسخ الرسالة
+                  </p>
                 </div>
-                <button
-                  type="submit"
-                  className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-4 py-2 rounded-lg text-xs"
-                >
-                  حفظ المعمل وحساب المرتب
-                </button>
-                {labSavedMessage && (
-                  <p className="text-xs text-emerald-700">{labSavedMessage}</p>
-                )}
-              </form>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-medium text-slate-600">
+                    الطبيب:
+                  </label>
+                  <select
+                    value={selectedDoctorReport}
+                    onChange={(e) => setSelectedDoctorReport(e.target.value)}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold bg-white"
+                  >
+                    {doctors.map((d) => (
+                      <option key={d.name} value={d.name}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-3">
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-[11px] text-slate-500">إجمالي الإيراد</p>
+                  <p className="text-base font-bold text-slate-900 mt-0.5">
+                    {formatNumber(selectedDoctorDetails.totalRev)}
+                  </p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-[11px] text-slate-500">كاش / بطاقة</p>
+                  <p className="text-xs font-bold text-slate-800 mt-1">
+                    {formatNumber(selectedDoctorDetails.cash)} /{" "}
+                    {formatNumber(selectedDoctorDetails.card)}
+                  </p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-[11px] text-slate-500">جهات عامة</p>
+                  <p className="text-base font-bold text-indigo-700 mt-0.5">
+                    {formatNumber(selectedDoctorDetails.publicEntities)}
+                  </p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-[11px] text-slate-500">
+                    نسبة الطبيب ({selectedDoctorDetails.shareRate}%)
+                  </p>
+                  <p className="text-base font-bold text-sky-700 mt-0.5">
+                    {formatNumber(selectedDoctorDetails.shareValue)}
+                  </p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-[11px] text-slate-500">المعمل بالكاش</p>
+                  <p className="text-base font-bold text-amber-700 mt-0.5">
+                    {formatNumber(selectedDoctorDetails.labCash)}
+                  </p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-[11px] text-slate-500">المعمل بالبطاقة</p>
+                  <p className="text-base font-bold text-amber-700 mt-0.5">
+                    {formatNumber(selectedDoctorDetails.labCard)}
+                  </p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-[11px] text-slate-500">المرتب</p>
+                  <p className="text-base font-bold text-emerald-700 mt-0.5">
+                    {formatNumber(selectedDoctorDetails.salary)}
+                  </p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-[11px] text-slate-500">المرتب بالكاش</p>
+                  <p className="text-xs font-bold text-slate-800 mt-1">
+                    {formatNumber(selectedDoctorDetails.salaryCash)}
+                  </p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                  <p className="text-[11px] text-slate-500">المرتب بالبطاقة</p>
+                  <p className="text-xs font-bold text-slate-800 mt-1">
+                    {formatNumber(selectedDoctorDetails.salaryCard)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+                <form
+                  onSubmit={handleSaveDoctorLab}
+                  className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3"
+                >
                   <h3 className="text-xs font-bold text-slate-800">
-                    رسالة الطبيب للنسخ
+                    إدخال المعمل وحساب المرتب للطبيب (
+                    {selectedDoctorDetails.cleanDocName}) — {activeMonthPrefix}
                   </h3>
-                  <button
-                    type="button"
-                    onClick={handleCopyDoctorMessage}
-                    className="text-xs bg-sky-700 hover:bg-sky-800 text-white px-3 py-1 rounded-lg font-medium"
-                  >
-                    نسخ الرسالة
-                  </button>
-                </div>
-                <textarea
-                  readOnly
-                  rows={12}
-                  value={selectedDoctorDetails.messageLines}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800"
-                />
-                {copyMessage && (
-                  <p className="text-xs text-emerald-700">{copyMessage}</p>
-                )}
-              </div>
-            </div>
-
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-800">
-                  مرتبات الممرضات وتعديلها (إجمالي المرتبات:{" "}
-                  {formatNumber(totalNursesSalaries)})
-                </h3>
-                {nurseAdminMessage.text && (
-                  <span
-                    className={`text-xs ${
-                      nurseAdminMessage.type === "success"
-                        ? "text-emerald-700"
-                        : "text-rose-600"
-                    }`}
-                  >
-                    {nurseAdminMessage.text}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {nurses.map((n) => (
-                  <div
-                    key={n.name}
-                    className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-800">{n.name}</span>
-                      <span className="text-emerald-700 font-semibold">
-                        مرتب: {formatNumber(n.salary ?? 0)}
-                      </span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded ${
-                          n.active !== false
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {n.active !== false ? "نشط" : "موقوف"}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        المعمل بالكاش
+                      </label>
                       <input
                         type="number"
                         min="0"
                         step="any"
-                        value={
-                          salaryEdits[n.name] !== undefined
-                            ? salaryEdits[n.name]
-                            : String(n.salary ?? 0)
-                        }
-                        onChange={(e) =>
-                          setSalaryEdits((prev) => ({
-                            ...prev,
-                            [n.name]: e.target.value,
-                          }))
-                        }
-                        className="w-24 rounded-md border border-slate-300 px-2 py-1 text-xs"
-                        aria-label={`مرتب ${n.name}`}
+                        value={labCashInput}
+                        onChange={(e) => setLabCashInput(e.target.value)}
+                        placeholder="0"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
                       />
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateNurseSalary(n.name)}
-                        className="bg-teal-700 hover:bg-teal-800 text-white px-2.5 py-1 rounded-md text-[11px] font-medium"
-                      >
-                        حفظ
-                      </button>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-600 mb-1">
+                        المعمل بالبطاقة
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={labCardInput}
+                        onChange={(e) => setLabCardInput(e.target.value)}
+                        placeholder="0"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                      />
                     </div>
                   </div>
-                ))}
-              </div>
-            </div>
+                  <button
+                    type="submit"
+                    className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-4 py-2 rounded-lg text-xs"
+                  >
+                    حفظ المعمل وحساب المرتب
+                  </button>
+                  {labSavedMessage && (
+                    <p className="text-xs text-emerald-700">{labSavedMessage}</p>
+                  )}
+                </form>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-right text-xs border-collapse">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold text-slate-800">
+                      رسالة الطبيب للنسخ
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={handleCopyDoctorMessage}
+                      className="text-xs bg-sky-700 hover:bg-sky-800 text-white px-3 py-1 rounded-lg font-medium"
+                    >
+                      نسخ الرسالة
+                    </button>
+                  </div>
+                  <textarea
+                    readOnly
+                    rows={11}
+                    value={selectedDoctorDetails.messageLines}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800"
+                  />
+                  {copyMessage && (
+                    <p className="text-xs text-emerald-700">{copyMessage}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-right text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-2 px-3">التاريخ</th>
+                      <th className="py-2 px-3">نقدي</th>
+                      <th className="py-2 px-3">بطاقة</th>
+                      <th className="py-2 px-3">جهات عامة</th>
+                      <th className="py-2 px-3">مسحوبات الطبيب</th>
+                      <th className="py-2 px-3">ملاحظات</th>
+                      <th className="py-2 px-3">المدخل</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedDoctorDetails.rows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={7}
+                          className="text-center py-4 text-slate-400"
+                        >
+                          لا توجد سجلات لهذا الطبيب في شهر {activeMonthPrefix}.
+                        </td>
+                      </tr>
+                    ) : (
+                      selectedDoctorDetails.rows.map((r) => (
+                        <tr
+                          key={r.id}
+                          className="border-b border-slate-100 hover:bg-slate-50"
+                        >
+                          <td className="py-2 px-3">{r.accounting_date}</td>
+                          <td className="py-2 px-3">{r.cash_amount || 0}</td>
+                          <td className="py-2 px-3">{r.card_amount || 0}</td>
+                          <td className="py-2 px-3">{r.unit_amount || 0}</td>
+                          <td className="py-2 px-3">
+                            {r.withdrawal_amount || 0}
+                          </td>
+                          <td className="py-2 px-3">{r.notes || "-"}</td>
+                          <td className="py-2 px-3 text-slate-500">
+                            {r.entered_by_name || "-"}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-base font-bold text-slate-800">
+                  سجل الإيرادات الكامل ({activeMonthPrefix})
+                </h2>
+                {loading && (
+                  <span className="text-xs text-slate-400">
+                    جاري التحديث...
+                  </span>
+                )}
+              </div>
+
+              <table className="w-full text-right text-sm border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-500">
-                    <th className="py-2 px-3">التاريخ</th>
-                    <th className="py-2 px-3">نقدي</th>
-                    <th className="py-2 px-3">بطاقة</th>
-                    <th className="py-2 px-3">جهات عامة</th>
-                    <th className="py-2 px-3">مسحوبات الطبيب</th>
-                    <th className="py-2 px-3">ملاحظات</th>
-                    <th className="py-2 px-3">المدخل</th>
+                  <tr className="border-b border-slate-200 text-slate-500 text-xs">
+                    <th className="py-2.5 px-3">التاريخ</th>
+                    <th className="py-2.5 px-3">الطبيب</th>
+                    <th className="py-2.5 px-3">نقدي</th>
+                    <th className="py-2.5 px-3">بطاقة</th>
+                    <th className="py-2.5 px-3">جهات عامة</th>
+                    <th className="py-2.5 px-3">مسحوبات الطبيب</th>
+                    <th className="py-2.5 px-3">المدخل</th>
+                    <th className="py-2.5 px-3">إجراء</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {selectedDoctorDetails.rows.length === 0 ? (
+                  {revenues.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={7}
-                        className="text-center py-4 text-slate-400"
+                        colSpan={8}
+                        className="text-center py-6 text-slate-400 text-xs"
                       >
-                        لا توجد سجلات لهذا الطبيب في شهر {activeMonthPrefix}.
+                        لا توجد إيرادات مسجلة لهذا الشهر بعد.
                       </td>
                     </tr>
                   ) : (
-                    selectedDoctorDetails.rows.map((r) => (
+                    revenues.map((row) => (
                       <tr
-                        key={r.id}
+                        key={row.id}
                         className="border-b border-slate-100 hover:bg-slate-50"
                       >
-                        <td className="py-2 px-3">{r.accounting_date}</td>
-                        <td className="py-2 px-3">{r.cash_amount || 0}</td>
-                        <td className="py-2 px-3">{r.card_amount || 0}</td>
-                        <td className="py-2 px-3">{r.unit_amount || 0}</td>
-                        <td className="py-2 px-3">
-                          {r.withdrawal_amount || 0}
+                        <td className="py-2.5 px-3">{row.accounting_date}</td>
+                        <td className="py-2.5 px-3 font-medium">
+                          {cleanDoctorTitle(row.doctor_name)}
                         </td>
-                        <td className="py-2 px-3">{r.notes || "-"}</td>
-                        <td className="py-2 px-3 text-slate-500">
-                          {r.entered_by_name || "-"}
+                        <td className="py-2.5 px-3">{row.cash_amount || 0}</td>
+                        <td className="py-2.5 px-3">{row.card_amount || 0}</td>
+                        <td className="py-2.5 px-3">{row.unit_amount || 0}</td>
+                        <td className="py-2.5 px-3">
+                          {row.withdrawal_amount || 0}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-500">
+                          {row.entered_by_name || "-"}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <button
+                            type="button"
+                            onClick={() => startEditRevenue(row)}
+                            className="text-xs bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-md font-medium"
+                          >
+                            تعديل
+                          </button>
                         </td>
                       </tr>
                     ))
                   )}
                 </tbody>
               </table>
-            </div>
-          </section>
+            </section>
+          </>
         )}
 
-        <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-6">
-            <div>
+        {isAdmin && adminTab === "operations" && (
+          <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-base font-bold text-slate-800">
                   {editingRevenueId
                     ? "تعديل سجل إيراد الطبيب"
-                    : "تسجيل إيراد يومي للطبيب"}
+                    : "إضافة إيراد يومي للطبيب"}
                 </h2>
                 <span className="text-xs bg-teal-50 text-teal-800 px-2.5 py-1 rounded-md border border-teal-200">
                   يبدأ اليوم الساعة 9:00 صباحاً
@@ -1997,16 +2337,13 @@ export default function App() {
               >
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
-                    التاريخ المحاسبي (تلقائي)
+                    التاريخ المحاسبي
                   </label>
                   <input
                     type="date"
                     value={accountingDate}
-                    disabled={isNurse}
-                    onChange={(e) => {
-                      if (!isNurse) setAccountingDate(e.target.value);
-                    }}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-slate-100 text-slate-700 disabled:cursor-not-allowed"
+                    onChange={(e) => setAccountingDate(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
                   />
                 </div>
 
@@ -2065,7 +2402,7 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
-                    جهات عامة
+                    جهات عامة (تُضاف إلى البطاقة)
                   </label>
                   <input
                     type="number"
@@ -2135,424 +2472,452 @@ export default function App() {
               </form>
             </div>
 
-            {isAdmin && (
-              <div className="pt-6 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-3">
-                  <h3 className="text-sm font-bold text-slate-800">
-                    إدارة الممرضات (إضافة بمرتب / تعديل / إيقاف / مسح)
-                  </h3>
-                  <form onSubmit={handleAddNurse} className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newNurseForm.name}
-                      onChange={(e) =>
-                        setNewNurseForm({ ...newNurseForm, name: e.target.value })
-                      }
-                      placeholder="اسم الممرضة الجديدة (الرمز: 0000)"
-                      className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                      required
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={newNurseForm.salary}
-                      onChange={(e) =>
-                        setNewNurseForm({
-                          ...newNurseForm,
-                          salary: e.target.value,
-                        })
-                      }
-                      placeholder="المرتب"
-                      className="w-24 rounded-lg border border-slate-300 px-2 py-2 text-xs"
-                      required
-                    />
-                    <button
-                      type="submit"
-                      className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-3 py-2 rounded-lg text-xs"
-                    >
-                      إضافة
-                    </button>
-                  </form>
-
-                  {nurseAdminMessage.text && (
-                    <p
-                      className={`text-xs ${
-                        nurseAdminMessage.type === "success"
-                          ? "text-emerald-700"
-                          : "text-rose-600"
-                      }`}
-                    >
-                      {nurseAdminMessage.text}
-                    </p>
-                  )}
-
-                  <div className="space-y-1.5 max-h-64 overflow-y-auto">
-                    {nurses.map((n) => (
-                      <div
-                        key={n.name}
-                        className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold">{n.name}</span>
-                          <span className="text-[11px] text-emerald-700 font-medium">
-                            ({formatNumber(n.salary ?? 0)})
-                          </span>
-                          <span
-                            className={`text-[11px] px-1.5 py-0.5 rounded ${
-                              n.active !== false
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-amber-100 text-amber-800"
-                            }`}
-                          >
-                            {n.active !== false ? "نشط" : "موقوف"}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={
-                              salaryEdits[n.name] !== undefined
-                                ? salaryEdits[n.name]
-                                : String(n.salary ?? 0)
-                            }
-                            onChange={(e) =>
-                              setSalaryEdits((prev) => ({
-                                ...prev,
-                                [n.name]: e.target.value,
-                              }))
-                            }
-                            className="w-20 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateNurseSalary(n.name)}
-                            className="text-teal-700 hover:underline text-[11px]"
-                          >
-                            حفظ
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleNurseActive(n.name)}
-                            className="text-amber-700 hover:underline text-[11px]"
-                          >
-                            {n.active !== false ? "إيقاف" : "تفعيل"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteNurse(n.name)}
-                            className="text-rose-600 hover:underline text-[11px]"
-                          >
-                            مسح
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+            <div className="space-y-5">
+              <form
+                onSubmit={handleSaveNurseWithdrawal}
+                className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
+              >
+                <h3 className="text-sm font-bold text-slate-800">
+                  إضافة سحب للممرضة
+                </h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={nurseWithdrawalForm.nurse_name}
+                    onChange={(e) =>
+                      setNurseWithdrawalForm({
+                        ...nurseWithdrawalForm,
+                        nurse_name: e.target.value,
+                      })
+                    }
+                    placeholder="اسم الممرضة"
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    required
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    value={nurseWithdrawalForm.amount}
+                    onChange={(e) =>
+                      setNurseWithdrawalForm({
+                        ...nurseWithdrawalForm,
+                        amount: e.target.value,
+                      })
+                    }
+                    placeholder="المبلغ"
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    required
+                  />
                 </div>
-
-                <div className="space-y-3">
-                  <h3 className="text-sm font-bold text-slate-800">
-                    إدارة الأطباء (إضافة / حذف)
-                  </h3>
-                  <form onSubmit={handleAddDoctor} className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newDoctorForm.name}
-                      onChange={(e) =>
-                        setNewDoctorForm({
-                          ...newDoctorForm,
-                          name: e.target.value,
-                        })
-                      }
-                      placeholder="اسم الطبيب الجديد"
-                      className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                      required
-                    />
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="any"
-                      value={newDoctorForm.sharePercent}
-                      onChange={(e) =>
-                        setNewDoctorForm({
-                          ...newDoctorForm,
-                          sharePercent: e.target.value,
-                        })
-                      }
-                      className="w-20 rounded-lg border border-slate-300 px-2 py-2 text-xs text-center"
-                      title="نسبة الطبيب (%)"
-                      required
-                    />
-                    <button
-                      type="submit"
-                      className="bg-sky-700 hover:bg-sky-800 text-white font-semibold px-3 py-2 rounded-lg text-xs"
-                    >
-                      إضافة
-                    </button>
-                  </form>
-
-                  {doctorAdminMessage.text && (
-                    <p
-                      className={`text-xs ${
-                        doctorAdminMessage.type === "success"
-                          ? "text-emerald-700"
-                          : "text-rose-600"
-                      }`}
-                    >
-                      {doctorAdminMessage.text}
-                    </p>
-                  )}
-
-                  <div className="space-y-1.5 max-h-64 overflow-y-auto">
-                    {doctors.map((d) => (
-                      <div
-                        key={d.name}
-                        className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs"
-                      >
-                        <div>
-                          <span className="font-semibold">{d.name}</span>{" "}
-                          <span className="text-[11px] text-slate-500">
-                            ({d.sharePercent ?? 40}%)
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveDoctor(d.name)}
-                          className="text-rose-600 hover:underline text-[11px]"
-                        >
-                          حذف
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-5">
-            <form
-              onSubmit={handleSaveNurseWithdrawal}
-              className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
-            >
-              <h3 className="text-sm font-bold text-slate-800">
-                تسجيل سحب الممرضة
-              </h3>
-              <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
-                  value={nurseWithdrawalForm.nurse_name}
-                  disabled={isNurse}
+                  value={nurseWithdrawalForm.notes}
                   onChange={(e) =>
                     setNurseWithdrawalForm({
                       ...nurseWithdrawalForm,
-                      nurse_name: e.target.value,
+                      notes: e.target.value,
                     })
                   }
-                  placeholder="اسم الممرضة"
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs disabled:bg-slate-100"
-                  required
-                />
-                <input
-                  type="number"
-                  min="1"
-                  step="any"
-                  value={nurseWithdrawalForm.amount}
-                  onChange={(e) =>
-                    setNurseWithdrawalForm({
-                      ...nurseWithdrawalForm,
-                      amount: e.target.value,
-                    })
-                  }
-                  placeholder="المبلغ"
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  required
-                />
-              </div>
-              <input
-                type="text"
-                value={nurseWithdrawalForm.notes}
-                onChange={(e) =>
-                  setNurseWithdrawalForm({
-                    ...nurseWithdrawalForm,
-                    notes: e.target.value,
-                  })
-                }
-                placeholder="ملاحظة (اختياري)"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-              <button
-                type="submit"
-                className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg text-xs transition"
-              >
-                حفظ سحب الممرضة
-              </button>
-            </form>
-
-            <form
-              onSubmit={handleSaveExpense}
-              className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
-            >
-              <h3 className="text-sm font-bold text-slate-800">
-                تسجيل مصروف للعيادة
-              </h3>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  value={expenseForm.category}
-                  onChange={(e) =>
-                    setExpenseForm({ ...expenseForm, category: e.target.value })
-                  }
-                  placeholder="بيان / فئة المصروف"
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  required
-                />
-                <input
-                  type="number"
-                  min="1"
-                  step="any"
-                  value={expenseForm.amount}
-                  onChange={(e) =>
-                    setExpenseForm({ ...expenseForm, amount: e.target.value })
-                  }
-                  placeholder="المبلغ"
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
-                  required
-                />
-              </div>
-              <input
-                type="text"
-                value={expenseForm.notes}
-                onChange={(e) =>
-                  setExpenseForm({ ...expenseForm, notes: e.target.value })
-                }
-                placeholder="تفاصيل إضافية (اختياري)"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-              />
-              <button
-                type="submit"
-                className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2 rounded-lg text-xs transition"
-              >
-                حفظ المصروف
-              </button>
-            </form>
-          </div>
-        </section>
-
-        <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-base font-bold text-slate-800">
-              {isAdmin
-                ? `سجل الإيرادات الكامل (${activeMonthPrefix})`
-                : `سجل إيراداتي (${staffName}) — ${activeMonthPrefix}`}
-            </h2>
-            {loading && (
-              <span className="text-xs text-slate-400">جاري التحديث...</span>
-            )}
-          </div>
-
-          <table className="w-full text-right text-sm border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 text-slate-500 text-xs">
-                <th className="py-2.5 px-3">التاريخ</th>
-                <th className="py-2.5 px-3">الطبيب</th>
-                <th className="py-2.5 px-3">نقدي</th>
-                <th className="py-2.5 px-3">بطاقة</th>
-                <th className="py-2.5 px-3">جهات عامة</th>
-                <th className="py-2.5 px-3">مسحوبات الطبيب</th>
-                <th className="py-2.5 px-3">المدخل</th>
-                <th className="py-2.5 px-3">إجراء</th>
-              </tr>
-            </thead>
-            <tbody>
-              {revenues.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="text-center py-6 text-slate-400 text-xs"
-                  >
-                    {isAdmin
-                      ? "لا توجد إيرادات مسجلة لهذا الشهر بعد."
-                      : "لا توجد إيرادات مسجلة باسمك لهذا الشهر بعد."}
-                  </td>
-                </tr>
-              ) : (
-                revenues.map((row) => (
-                  <tr
-                    key={row.id}
-                    className="border-b border-slate-100 hover:bg-slate-50"
-                  >
-                    <td className="py-2.5 px-3">{row.accounting_date}</td>
-                    <td className="py-2.5 px-3 font-medium">
-                      {cleanDoctorTitle(row.doctor_name)}
-                    </td>
-                    <td className="py-2.5 px-3">{row.cash_amount || 0}</td>
-                    <td className="py-2.5 px-3">{row.card_amount || 0}</td>
-                    <td className="py-2.5 px-3">{row.unit_amount || 0}</td>
-                    <td className="py-2.5 px-3">
-                      {row.withdrawal_amount || 0}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-500">
-                      {row.entered_by_name || "-"}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <button
-                        type="button"
-                        onClick={() => startEditRevenue(row)}
-                        className="text-xs bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-md font-medium"
-                      >
-                        تعديل
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </section>
-
-        {isAdmin && (
-          <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-            <form
-              onSubmit={handleSaveClinicRent}
-              className="flex flex-wrap items-end justify-between gap-4"
-            >
-              <div className="space-y-1">
-                <h2 className="text-base font-bold text-slate-800">
-                  تعديل إيجار العيادة
-                </h2>
-                <p className="text-xs text-slate-500">
-                  الإيجار الحالي: <strong>{formatNumber(clinicRent)}</strong>{" "}
-                  دينار — يتم خصمه عند احتساب صافي ربح العيادة
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={rentInput}
-                  onChange={(e) => setRentInput(e.target.value)}
-                  className="w-40 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="7000"
+                  placeholder="ملاحظة (اختياري)"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
                 />
                 <button
                   type="submit"
-                  className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-4 py-2 rounded-lg text-xs transition"
+                  className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg text-xs transition"
                 >
-                  تعديل إيجار العيادة
+                  حفظ سحب الممرضة
                 </button>
-              </div>
-            </form>
-            {rentMessage && (
-              <p className="text-xs text-emerald-700 mt-2">{rentMessage}</p>
-            )}
+              </form>
+
+              <form
+                onSubmit={handleSaveExpense}
+                className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
+              >
+                <h3 className="text-sm font-bold text-slate-800">
+                  إضافة مصروف للعيادة
+                </h3>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={expenseForm.category}
+                    onChange={(e) =>
+                      setExpenseForm({
+                        ...expenseForm,
+                        category: e.target.value,
+                      })
+                    }
+                    placeholder="بيان / فئة المصروف"
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    required
+                  />
+                  <input
+                    type="number"
+                    min="1"
+                    step="any"
+                    value={expenseForm.amount}
+                    onChange={(e) =>
+                      setExpenseForm({ ...expenseForm, amount: e.target.value })
+                    }
+                    placeholder="المبلغ"
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                    required
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={expenseForm.notes}
+                  onChange={(e) =>
+                    setExpenseForm({ ...expenseForm, notes: e.target.value })
+                  }
+                  placeholder="تفاصيل إضافية (اختياري)"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2 rounded-lg text-xs transition"
+                >
+                  حفظ المصروف
+                </button>
+              </form>
+            </div>
           </section>
+        )}
+
+        {isNurse && (
+          <>
+            <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-base font-bold text-slate-800">
+                    {editingRevenueId
+                      ? "تعديل سجل إيراد الطبيب"
+                      : "تسجيل إيراد يومي للطبيب"}
+                  </h2>
+                  <span className="text-xs bg-teal-50 text-teal-800 px-2.5 py-1 rounded-md border border-teal-200">
+                    يبدأ اليوم الساعة 9:00 صباحاً
+                  </span>
+                </div>
+
+                <form
+                  onSubmit={handleSaveRevenue}
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+                >
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      التاريخ المحاسبي (تلقائي)
+                    </label>
+                    <input
+                      type="date"
+                      value={accountingDate}
+                      disabled
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-slate-100 text-slate-700 cursor-not-allowed"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      الطبيب
+                    </label>
+                    <select
+                      value={revForm.doctor_name}
+                      onChange={(e) =>
+                        setRevForm({ ...revForm, doctor_name: e.target.value })
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                    >
+                      {doctors.map((doc) => (
+                        <option key={doc.name} value={doc.name}>
+                          {doc.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      نقدي (Cash)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={revForm.cash_amount}
+                      onChange={(e) =>
+                        setRevForm({ ...revForm, cash_amount: e.target.value })
+                      }
+                      placeholder="0"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      بطاقة (Card)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={revForm.card_amount}
+                      onChange={(e) =>
+                        setRevForm({ ...revForm, card_amount: e.target.value })
+                      }
+                      placeholder="0"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      جهات عامة (تُضاف إلى البطاقة)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={revForm.unit_amount}
+                      onChange={(e) =>
+                        setRevForm({ ...revForm, unit_amount: e.target.value })
+                      }
+                      placeholder="0"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      مسحوبات الطبيب
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={revForm.withdrawal_amount}
+                      onChange={(e) =>
+                        setRevForm({
+                          ...revForm,
+                          withdrawal_amount: e.target.value,
+                        })
+                      }
+                      placeholder="0"
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      ملاحظات
+                    </label>
+                    <input
+                      type="text"
+                      value={revForm.notes}
+                      onChange={(e) =>
+                        setRevForm({ ...revForm, notes: e.target.value })
+                      }
+                      placeholder="اختياري..."
+                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2 flex gap-2">
+                    <button
+                      type="submit"
+                      className="flex-1 bg-teal-700 hover:bg-teal-800 text-white font-semibold py-2.5 rounded-lg text-sm transition"
+                    >
+                      {editingRevenueId ? "حفظ التعديل" : "حفظ الإيراد"}
+                    </button>
+                    {editingRevenueId && (
+                      <button
+                        type="button"
+                        onClick={cancelEditRevenue}
+                        className="px-4 bg-slate-200 hover:bg-slate-300 text-slate-800 font-medium py-2.5 rounded-lg text-sm"
+                      >
+                        إلغاء
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
+              <div className="space-y-5">
+                <form
+                  onSubmit={handleSaveNurseWithdrawal}
+                  className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
+                >
+                  <h3 className="text-sm font-bold text-slate-800">
+                    تسجيل سحب الممرضة
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={nurseWithdrawalForm.nurse_name}
+                      disabled
+                      className="rounded-lg border border-slate-300 px-3 py-2 text-xs bg-slate-100"
+                      required
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      step="any"
+                      value={nurseWithdrawalForm.amount}
+                      onChange={(e) =>
+                        setNurseWithdrawalForm({
+                          ...nurseWithdrawalForm,
+                          amount: e.target.value,
+                        })
+                      }
+                      placeholder="المبلغ"
+                      className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                      required
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={nurseWithdrawalForm.notes}
+                    onChange={(e) =>
+                      setNurseWithdrawalForm({
+                        ...nurseWithdrawalForm,
+                        notes: e.target.value,
+                      })
+                    }
+                    placeholder="ملاحظة (اختياري)"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2 rounded-lg text-xs transition"
+                  >
+                    حفظ سحب الممرضة
+                  </button>
+                </form>
+
+                <form
+                  onSubmit={handleSaveExpense}
+                  className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3"
+                >
+                  <h3 className="text-sm font-bold text-slate-800">
+                    تسجيل مصروف للعيادة
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={expenseForm.category}
+                      onChange={(e) =>
+                        setExpenseForm({
+                          ...expenseForm,
+                          category: e.target.value,
+                        })
+                      }
+                      placeholder="بيان / فئة المصروف"
+                      className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                      required
+                    />
+                    <input
+                      type="number"
+                      min="1"
+                      step="any"
+                      value={expenseForm.amount}
+                      onChange={(e) =>
+                        setExpenseForm({
+                          ...expenseForm,
+                          amount: e.target.value,
+                        })
+                      }
+                      placeholder="المبلغ"
+                      className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                      required
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={expenseForm.notes}
+                    onChange={(e) =>
+                      setExpenseForm({ ...expenseForm, notes: e.target.value })
+                    }
+                    placeholder="تفاصيل إضافية (اختياري)"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-2 rounded-lg text-xs transition"
+                  >
+                    حفظ المصروف
+                  </button>
+                </form>
+              </div>
+            </section>
+
+            <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-base font-bold text-slate-800">
+                  سجل إيراداتي ({staffName}) — {activeMonthPrefix}
+                </h2>
+                {loading && (
+                  <span className="text-xs text-slate-400">
+                    جاري التحديث...
+                  </span>
+                )}
+              </div>
+
+              <table className="w-full text-right text-sm border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500 text-xs">
+                    <th className="py-2.5 px-3">التاريخ</th>
+                    <th className="py-2.5 px-3">الطبيب</th>
+                    <th className="py-2.5 px-3">نقدي</th>
+                    <th className="py-2.5 px-3">بطاقة</th>
+                    <th className="py-2.5 px-3">جهات عامة</th>
+                    <th className="py-2.5 px-3">مسحوبات الطبيب</th>
+                    <th className="py-2.5 px-3">المدخل</th>
+                    <th className="py-2.5 px-3">إجراء</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {revenues.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={8}
+                        className="text-center py-6 text-slate-400 text-xs"
+                      >
+                        لا توجد إيرادات مسجلة باسمك لهذا الشهر بعد.
+                      </td>
+                    </tr>
+                  ) : (
+                    revenues.map((row) => (
+                      <tr
+                        key={row.id}
+                        className="border-b border-slate-100 hover:bg-slate-50"
+                      >
+                        <td className="py-2.5 px-3">{row.accounting_date}</td>
+                        <td className="py-2.5 px-3 font-medium">
+                          {cleanDoctorTitle(row.doctor_name)}
+                        </td>
+                        <td className="py-2.5 px-3">{row.cash_amount || 0}</td>
+                        <td className="py-2.5 px-3">{row.card_amount || 0}</td>
+                        <td className="py-2.5 px-3">{row.unit_amount || 0}</td>
+                        <td className="py-2.5 px-3">
+                          {row.withdrawal_amount || 0}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-500">
+                          {row.entered_by_name || "-"}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <button
+                            type="button"
+                            onClick={() => startEditRevenue(row)}
+                            className="text-xs bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 px-2.5 py-1 rounded-md font-medium"
+                          >
+                            تعديل
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </section>
+          </>
         )}
       </main>
     </div>
