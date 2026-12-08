@@ -1460,7 +1460,7 @@ export default function App() {
             <h1 className="text-xl font-bold text-slate-800">
               نظام إدارة عيادة الأسنان
             </h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 whitespace-nowrap">
               التاريخ المحاسبي: {getClinicAccountingDate()}
             </p>
             <p className="text-xs text-slate-500">
@@ -1523,22 +1523,23 @@ export default function App() {
 
   return (
     <div dir="rtl" className="min-h-screen bg-slate-100 text-slate-800 pb-12">
-      <header className="bg-white border-b border-slate-200 px-4 py-3.5 sticky top-0 z-10 shadow-sm">
-        <div className="max-w-7xl mx-auto flex items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 py-3 space-y-2.5">
+          {/* الصف الأول: الشعار والبيانات في سطور مستقلة دون كسر */}
+          <div className="flex items-center gap-3">
             <img
               src="/logo.png"
               alt="شعار العيادة"
-              className="h-16 w-16 object-contain rounded-lg border border-slate-100 shrink-0 mt-0.5"
+              className="h-16 w-16 object-contain rounded-lg border border-slate-100 shrink-0"
             />
-            <div className="space-y-0.5 text-xs leading-snug">
+            <div className="min-w-0 flex-1 space-y-0.5 text-xs leading-snug">
               <h1 className="text-sm md:text-base font-bold text-slate-900">
                 نظام إدارة عيادة الأسنان
               </h1>
               <p className="text-slate-700 font-medium">
                 {staffName} ({isAdmin ? "صلاحية الإدارة" : "صلاحية التمريض"})
               </p>
-              <p className="text-slate-600">
+              <p className="text-slate-600 whitespace-nowrap">
                 التاريخ المحاسبي: <strong>{accountingDate}</strong>
               </p>
               <p className="text-slate-600">
@@ -1547,9 +1548,10 @@ export default function App() {
             </div>
           </div>
 
+          {/* الصف الثاني: شريط التحكم المرتب */}
           {isAdmin ? (
-            <div className="flex flex-col items-end gap-2 shrink-0">
-              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 shrink-0">
                 <label className="text-xs font-medium text-slate-600">
                   الشهر:
                 </label>
@@ -1561,86 +1563,88 @@ export default function App() {
                 />
               </div>
 
-              <div className="relative w-full flex flex-col items-stretch gap-2" ref={menuRef}>
-                <button
-                  type="button"
-                  onClick={() => setIsMenuOpen((prev) => !prev)}
-                  aria-label="القائمة"
-                  aria-expanded={isMenuOpen}
-                  className="w-full flex items-center justify-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 px-3 py-1.5 rounded-lg font-semibold transition"
-                >
-                  <HamburgerIcon />
-                  <span>القائمة</span>
-                </button>
-
-                {isMenuOpen && (
-                  <div
-                    dir="rtl"
-                    className="absolute left-0 top-9 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-30 text-xs"
+              <div className="flex flex-col gap-1.5 w-36 shrink-0" ref={menuRef}>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setIsMenuOpen((prev) => !prev)}
+                    aria-label="القائمة"
+                    aria-expanded={isMenuOpen}
+                    className="w-full flex items-center justify-center gap-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 px-3 py-1.5 rounded-lg font-semibold transition"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        setNurseAdminMessage({ type: "", text: "" });
-                        setDoctorAdminMessage({ type: "", text: "" });
-                        setIsStaffModalOpen(true);
-                      }}
-                      className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium"
-                    >
-                      الممرضات والأطباء
-                    </button>
+                    <HamburgerIcon />
+                    <span>القائمة</span>
+                  </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        setRentMessage("");
-                        setRentInput(String(clinicRent));
-                        setIsRentModalOpen(true);
-                      }}
-                      className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium"
+                  {isMenuOpen && (
+                    <div
+                      dir="rtl"
+                      className="absolute left-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-30 text-xs"
                     >
-                      تعديل إيجار العيادة
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setNurseAdminMessage({ type: "", text: "" });
+                          setDoctorAdminMessage({ type: "", text: "" });
+                          setIsStaffModalOpen(true);
+                        }}
+                        className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium"
+                      >
+                        الممرضات والأطباء
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        setPasswordMessage({ type: "", text: "" });
-                        setIsPasswordModalOpen(true);
-                      }}
-                      className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-teal-800 font-medium"
-                    >
-                      تغيير كلمة السر
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setRentMessage("");
+                          setRentInput(String(clinicRent));
+                          setIsRentModalOpen(true);
+                        }}
+                        className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-slate-800 font-medium"
+                      >
+                        تعديل إيجار العيادة
+                      </button>
 
-                    <div className="my-1 border-t border-slate-100" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setPasswordMessage({ type: "", text: "" });
+                          setIsPasswordModalOpen(true);
+                        }}
+                        className="w-full text-right px-4 py-2.5 hover:bg-slate-50 text-teal-800 font-medium"
+                      >
+                        تغيير كلمة السر
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        setAdminTab("overview");
-                      }}
-                      className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
-                    >
-                      الملخص والتقارير والسجلات
-                    </button>
+                      <div className="my-1 border-t border-slate-100" />
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        setAdminTab("operations");
-                      }}
-                      className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
-                    >
-                      إضافة إيراد / مصروف / سحب
-                    </button>
-                  </div>
-                )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setAdminTab("overview");
+                        }}
+                        className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
+                      >
+                        الملخص والتقارير والسجلات
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setAdminTab("operations");
+                        }}
+                        className="w-full text-right px-4 py-2 hover:bg-slate-50 text-slate-700"
+                      >
+                        إضافة إيراد / مصروف / سحب
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 <button
                   onClick={handleLogout}
@@ -1651,7 +1655,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="flex flex-col items-end gap-2 shrink-0">
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => {
