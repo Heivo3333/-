@@ -720,11 +720,11 @@ export default function App() {
     notes: "",
   }));
 
-  const [expenseForm, setExpenseForm] = useState({
-    category: "",
+  const [expenseForm, setExpenseForm] = useState(() => ({
+    category: loadDoctors()[0]?.name || "مصاريف عامة للعيادة",
     amount: "",
     notes: "",
-  });
+  }));
 
   const [passwordForm, setPasswordForm] = useState({
     currentPin: "",
@@ -786,6 +786,18 @@ export default function App() {
       setSelectedDoctorReport(doctors[0]?.name || "");
     }
   }, [doctors, selectedDoctorReport]);
+
+  useEffect(() => {
+    if (isNurse && doctors.length > 0) {
+      setExpenseForm((prev) => {
+        const isValidDoctor = doctors.some((d) => d.name === prev.category);
+        if (isValidDoctor || prev.category === "مصاريف عامة للعيادة") {
+          return prev;
+        }
+        return { ...prev, category: doctors[0].name };
+      });
+    }
+  }, [doctors, isNurse]);
 
   useEffect(() => {
     const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
@@ -1019,7 +1031,9 @@ export default function App() {
           .from(TABLES.EXPENSES)
           .select("*")
           .gte("accounting_date", start)
-          .lte("accounting_date", end);
+          .lte("accounting_date", end)
+          .order("accounting_date", { ascending: false })
+          .order("actual_timestamp", { ascending: false });
         if (!expErr && expData) {
           setExpenses(
             expData.filter((row) =>
@@ -1570,14 +1584,17 @@ export default function App() {
   async function handleSaveExpense(e) {
     e.preventDefault();
     const amount = Number(expenseForm.amount);
-    if (!expenseForm.category.trim() || !amount || amount <= 0) return;
+    const selectedCategory =
+      expenseForm.category.trim() ||
+      (isNurse ? doctors[0]?.name || "مصاريف عامة للعيادة" : "");
+    if (!selectedCategory || !amount || amount <= 0) return;
 
     const effectiveDate = !isAdmin ? getClinicAccountingDate() : accountingDate;
     const { error } = await supabase.from(TABLES.EXPENSES).insert([
       {
         accounting_date: effectiveDate,
         actual_timestamp: new Date().toISOString(),
-        category: expenseForm.category.trim(),
+        category: selectedCategory,
         amount,
         notes: expenseForm.notes.trim() || null,
         entered_by_name: staffName.trim(),
@@ -1589,7 +1606,11 @@ export default function App() {
       return;
     }
 
-    setExpenseForm({ category: "", amount: "", notes: "" });
+    setExpenseForm({
+      category: isNurse ? doctors[0]?.name || "مصاريف عامة للعيادة" : "",
+      amount: "",
+      notes: "",
+    });
     alert("تم تسجيل المصروف بنجاح");
     if (isAdmin) fetchAllData();
   }
@@ -2010,6 +2031,17 @@ export default function App() {
                       dir="rtl"
                       className="absolute left-0 mt-1.5 w-56 bg-white rounded-xl shadow-xl border border-red-100 py-1.5 z-30 text-xs"
                     >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setAdminTab("expenses");
+                        }}
+                        className="w-full text-right px-4 py-2.5 hover:bg-red-50 text-red-900 font-semibold"
+                      >
+                        مصاريف الشهر
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => {
@@ -2517,11 +2549,11 @@ export default function App() {
         )}
 
         {isAdmin && (
-          <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-xl border border-red-100 w-fit shadow-sm">
+          <div className="flex flex-nowrap items-center gap-2 bg-white p-1.5 rounded-xl border border-red-100 w-full sm:w-fit overflow-x-auto shadow-sm">
             <button
               type="button"
               onClick={() => setAdminTab("overview")}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+              className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition ${
                 adminTab === "overview"
                   ? "bg-red-800 text-white"
                   : "text-slate-700 hover:bg-red-50"
@@ -2532,7 +2564,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setAdminTab("operations")}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+              className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition ${
                 adminTab === "operations"
                   ? "bg-red-800 text-white"
                   : "text-slate-700 hover:bg-red-50"
@@ -2543,7 +2575,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setAdminTab("analytics")}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
+              className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition ${
                 adminTab === "analytics"
                   ? "bg-red-800 text-white"
                   : "text-slate-700 hover:bg-red-50"
@@ -2551,7 +2583,81 @@ export default function App() {
             >
               إحصائيات الأطباء والسنوية
             </button>
+            <button
+              type="button"
+              onClick={() => setAdminTab("expenses")}
+              className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition ${
+                adminTab === "expenses"
+                  ? "bg-red-800 text-white"
+                  : "text-slate-700 hover:bg-red-50"
+              }`}
+            >
+              مصاريف الشهر
+            </button>
           </div>
+        )}
+
+        {isAdmin && adminTab === "expenses" && (
+          <section className="bg-white p-5 rounded-xl border border-red-100 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-red-950">
+                  مصاريف الشهر ({displayMonthOnly})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  عرض تفاصيل المصروفات المسجلة خلال الشهر ومن قام بإدخالها
+                </p>
+              </div>
+              <div className="bg-red-50 border border-red-200 text-red-950 px-3 py-1.5 rounded-lg text-xs font-bold">
+                إجمالي المصاريف: {formatNumber(totalExpenses)}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-sm border-collapse">
+                <thead>
+                  <tr className="border-b border-red-100 text-slate-600 text-xs bg-red-50/40">
+                    <th className="py-2.5 px-3">التاريخ</th>
+                    <th className="py-2.5 px-3">تفاصيل المصروف</th>
+                    <th className="py-2.5 px-3">المبلغ</th>
+                    <th className="py-2.5 px-3">ملاحظات</th>
+                    <th className="py-2.5 px-3">المدخل</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {expenses.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="text-center py-6 text-slate-400 text-xs"
+                      >
+                        لا توجد مصاريف مسجلة لهذا الشهر بعد.
+                      </td>
+                    </tr>
+                  ) : (
+                    expenses.map((exp) => (
+                      <tr
+                        key={exp.id}
+                        className="border-b border-red-50 hover:bg-red-50/30"
+                      >
+                        <td className="py-2.5 px-3">{exp.accounting_date}</td>
+                        <td className="py-2.5 px-3 font-medium">
+                          {exp.category || "-"}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-red-800">
+                          {formatNumber(exp.amount || 0)}
+                        </td>
+                        <td className="py-2.5 px-3">{exp.notes || "-"}</td>
+                        <td className="py-2.5 px-3 text-slate-600">
+                          {exp.entered_by_name || "-"}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
         )}
 
         {isAdmin && adminTab === "analytics" && (
@@ -3002,7 +3108,7 @@ export default function App() {
 
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
-                    جهات عامة (تُضاف إلى البطاقة؛ 5% للعيادة ونسبة الطبيب من 95%)
+                    جهات عامة
                   </label>
                   <input
                     type="number"
@@ -3270,7 +3376,7 @@ export default function App() {
 
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">
-                      جهات عامة (تُضاف إلى البطاقة؛ 5% للعيادة ونسبة الطبيب من 95%)
+                      جهات عامة
                     </label>
                     <input
                       type="number"
@@ -3400,8 +3506,7 @@ export default function App() {
                     تسجيل مصروف للعيادة
                   </h3>
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
+                    <select
                       value={expenseForm.category}
                       onChange={(e) =>
                         setExpenseForm({
@@ -3409,10 +3514,18 @@ export default function App() {
                           category: e.target.value,
                         })
                       }
-                      placeholder="بيان / فئة المصروف"
-                      className="rounded-lg border border-red-200 px-3 py-2 text-xs"
+                      className="rounded-lg border border-red-200 px-3 py-2 text-xs bg-white"
                       required
-                    />
+                    >
+                      {doctors.map((doc) => (
+                        <option key={doc.name} value={doc.name}>
+                          {doc.name}
+                        </option>
+                      ))}
+                      <option value="مصاريف عامة للعيادة">
+                        مصاريف عامة للعيادة
+                      </option>
+                    </select>
                     <input
                       type="number"
                       min="1"
