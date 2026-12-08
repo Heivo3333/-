@@ -17,7 +17,7 @@ const TABLES = {
   DOCTORS: "doctors",
 };
 
-const DEFAULT_DOCTORS = ["طاهر بن عياد"];
+const DEFAULT_DOCTORS = [{ id: null, name: "طاهر بن عياد" }];
 
 function getClinicAccountingDate(now = new Date()) {
   const adjusted = new Date(now);
@@ -51,11 +51,12 @@ export default function App() {
 
   const [editingRevenueId, setEditingRevenueId] = useState(null);
   const [revForm, setRevForm] = useState({
-    doctor_name: DEFAULT_DOCTORS[0],
-    cash: "",
-    card: "",
-    units: "",
-    doctor_withdrawal: "",
+    doctor_name: DEFAULT_DOCTORS[0].name,
+    cash_amount: "",
+    card_amount: "",
+    unit_amount: "",
+    withdrawal_amount: "",
+    withdrawal_type: "cash",
     notes: "",
   });
 
@@ -66,7 +67,7 @@ export default function App() {
   });
 
   const [expenseForm, setExpenseForm] = useState({
-    title: "",
+    category: "",
     amount: "",
     notes: "",
   });
@@ -90,42 +91,49 @@ export default function App() {
   async function fetchAllData() {
     setLoading(true);
     try {
-      const { data: docData } = await supabase
+      const { data: docData, error: docErr } = await supabase
         .from(TABLES.DOCTORS)
-        .select("name");
-      if (docData && docData.length > 0) {
-        const names = docData.map((d) => d.name);
-        setDoctors(names);
+        .select("*");
+      if (!docErr && docData && docData.length > 0) {
+        const mappedDoctors = docData.map((d) => ({
+          id: d.id || null,
+          name: d.name || d.doctor_name || "طبيب",
+        }));
+        setDoctors(mappedDoctors);
         setRevForm((prev) => ({
           ...prev,
-          doctor_name: prev.doctor_name || names[0],
+          doctor_name: prev.doctor_name || mappedDoctors[0].name,
         }));
       }
 
       const { data: revData, error: revErr } = await supabase
         .from(TABLES.REVENUES)
         .select("*")
-        .gte("date", `${currentMonthPrefix}-01`)
-        .lte("date", `${currentMonthPrefix}-31`)
-        .order("date", { ascending: false })
-        .order("id", { ascending: false });
+        .gte("accounting_date", `${currentMonthPrefix}-01`)
+        .lte("accounting_date", `${currentMonthPrefix}-31`)
+        .order("accounting_date", { ascending: false })
+        .order("actual_timestamp", { ascending: false });
 
-      if (!revErr && revData) setRevenues(revData);
+      if (revErr) {
+        console.error("Error loading revenues:", revErr);
+      } else if (revData) {
+        setRevenues(revData);
+      }
 
       if (isAdmin) {
-        const { data: expData } = await supabase
+        const { data: expData, error: expErr } = await supabase
           .from(TABLES.EXPENSES)
           .select("*")
-          .gte("date", `${currentMonthPrefix}-01`)
-          .lte("date", `${currentMonthPrefix}-31`);
-        if (expData) setExpenses(expData);
+          .gte("accounting_date", `${currentMonthPrefix}-01`)
+          .lte("accounting_date", `${currentMonthPrefix}-31`);
+        if (!expErr && expData) setExpenses(expData);
 
-        const { data: nwData } = await supabase
+        const { data: nwData, error: nwErr } = await supabase
           .from(TABLES.NURSE_WITHDRAWALS)
           .select("*")
-          .gte("date", `${currentMonthPrefix}-01`)
-          .lte("date", `${currentMonthPrefix}-31`);
-        if (nwData) setNurseWithdrawals(nwData);
+          .gte("accounting_date", `${currentMonthPrefix}-01`)
+          .lte("accounting_date", `${currentMonthPrefix}-31`);
+        if (!nwErr && nwData) setNurseWithdrawals(nwData);
       }
     } catch (err) {
       console.error("Error loading clinic data:", err);
@@ -160,27 +168,36 @@ export default function App() {
   async function handleSaveRevenue(e) {
     e.preventDefault();
     const effectiveDate = isNurse ? getClinicAccountingDate() : accountingDate;
+    const matchedDoctor = doctors.find((d) => d.name === revForm.doctor_name);
+    const cashVal = Number(revForm.cash_amount) || 0;
+    const cardVal = Number(revForm.card_amount) || 0;
 
     const payload = {
-      date: effectiveDate,
+      accounting_date: effectiveDate,
+      actual_timestamp: new Date().toISOString(),
+      doctor_id: matchedDoctor?.id || null,
       doctor_name: revForm.doctor_name,
-      cash: Number(revForm.cash) || 0,
-      card: Number(revForm.card) || 0,
-      units: Number(revForm.units) || 0,
-      doctor_withdrawal: Number(revForm.doctor_withdrawal) || 0,
-      notes: revForm.notes.trim(),
-      created_by: staffName,
+      cash_amount: cashVal,
+      card_amount: cardVal,
+      unit_amount: Number(revForm.unit_amount) || 0,
+      withdrawal_amount: Number(revForm.withdrawal_amount) || 0,
+      withdrawal_type:
+        revForm.withdrawal_type || (cashVal > 0 ? "cash" : "card"),
+      notes: revForm.notes.trim() || null,
+      entered_by_name: staffName || "أمل",
     };
 
     if (editingRevenueId) {
       const { error } = await supabase
         .from(TABLES.REVENUES)
         .update({
+          doctor_id: payload.doctor_id,
           doctor_name: payload.doctor_name,
-          cash: payload.cash,
-          card: payload.card,
-          units: payload.units,
-          doctor_withdrawal: payload.doctor_withdrawal,
+          cash_amount: payload.cash_amount,
+          card_amount: payload.card_amount,
+          unit_amount: payload.unit_amount,
+          withdrawal_amount: payload.withdrawal_amount,
+          withdrawal_type: payload.withdrawal_type,
           notes: payload.notes,
         })
         .eq("id", editingRevenueId);
@@ -199,11 +216,12 @@ export default function App() {
     }
 
     setRevForm({
-      doctor_name: doctors[0] || DEFAULT_DOCTORS[0],
-      cash: "",
-      card: "",
-      units: "",
-      doctor_withdrawal: "",
+      doctor_name: doctors[0]?.name || DEFAULT_DOCTORS[0].name,
+      cash_amount: "",
+      card_amount: "",
+      unit_amount: "",
+      withdrawal_amount: "",
+      withdrawal_type: "cash",
       notes: "",
     });
     fetchAllData();
@@ -212,11 +230,12 @@ export default function App() {
   function startEditRevenue(row) {
     setEditingRevenueId(row.id);
     setRevForm({
-      doctor_name: row.doctor_name || doctors[0],
-      cash: row.cash ?? "",
-      card: row.card ?? "",
-      units: row.units ?? "",
-      doctor_withdrawal: row.doctor_withdrawal ?? "",
+      doctor_name: row.doctor_name || doctors[0]?.name || DEFAULT_DOCTORS[0].name,
+      cash_amount: row.cash_amount ?? "",
+      card_amount: row.card_amount ?? "",
+      unit_amount: row.unit_amount ?? "",
+      withdrawal_amount: row.withdrawal_amount ?? "",
+      withdrawal_type: row.withdrawal_type || "cash",
       notes: row.notes || "",
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -225,11 +244,12 @@ export default function App() {
   function cancelEditRevenue() {
     setEditingRevenueId(null);
     setRevForm({
-      doctor_name: doctors[0] || DEFAULT_DOCTORS[0],
-      cash: "",
-      card: "",
-      units: "",
-      doctor_withdrawal: "",
+      doctor_name: doctors[0]?.name || DEFAULT_DOCTORS[0].name,
+      cash_amount: "",
+      card_amount: "",
+      unit_amount: "",
+      withdrawal_amount: "",
+      withdrawal_type: "cash",
       notes: "",
     });
   }
@@ -242,11 +262,12 @@ export default function App() {
     const effectiveDate = isNurse ? getClinicAccountingDate() : accountingDate;
     const { error } = await supabase.from(TABLES.NURSE_WITHDRAWALS).insert([
       {
-        date: effectiveDate,
-        nurse_name: nurseWithdrawalForm.nurse_name || staffName,
+        accounting_date: effectiveDate,
+        actual_timestamp: new Date().toISOString(),
+        nurse_name: (nurseWithdrawalForm.nurse_name || staffName || "أمل").trim(),
         amount,
-        notes: nurseWithdrawalForm.notes.trim(),
-        created_by: staffName,
+        notes: nurseWithdrawalForm.notes.trim() || null,
+        entered_by_name: staffName || "أمل",
       },
     ]);
 
@@ -267,16 +288,17 @@ export default function App() {
   async function handleSaveExpense(e) {
     e.preventDefault();
     const amount = Number(expenseForm.amount);
-    if (!expenseForm.title.trim() || !amount || amount <= 0) return;
+    if (!expenseForm.category.trim() || !amount || amount <= 0) return;
 
     const effectiveDate = isNurse ? getClinicAccountingDate() : accountingDate;
     const { error } = await supabase.from(TABLES.EXPENSES).insert([
       {
-        date: effectiveDate,
-        title: expenseForm.title.trim(),
+        accounting_date: effectiveDate,
+        actual_timestamp: new Date().toISOString(),
+        category: expenseForm.category.trim(),
         amount,
-        notes: expenseForm.notes.trim(),
-        created_by: staffName,
+        notes: expenseForm.notes.trim() || null,
+        entered_by_name: staffName || "أمل",
       },
     ]);
 
@@ -285,13 +307,19 @@ export default function App() {
       return;
     }
 
-    setExpenseForm({ title: "", amount: "", notes: "" });
+    setExpenseForm({ category: "", amount: "", notes: "" });
     alert("تم تسجيل المصروف بنجاح");
     if (isAdmin) fetchAllData();
   }
 
-  const totalCash = revenues.reduce((acc, r) => acc + (Number(r.cash) || 0), 0);
-  const totalCard = revenues.reduce((acc, r) => acc + (Number(r.card) || 0), 0);
+  const totalCash = revenues.reduce(
+    (acc, r) => acc + (Number(r.cash_amount) || 0),
+    0
+  );
+  const totalCard = revenues.reduce(
+    (acc, r) => acc + (Number(r.card_amount) || 0),
+    0
+  );
   const totalMonthRevenue = totalCash + totalCard;
   const doctorsShare = totalMonthRevenue * 0.4;
   const totalExpenses = expenses.reduce(
@@ -492,8 +520,8 @@ export default function App() {
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
                   {doctors.map((doc) => (
-                    <option key={doc} value={doc}>
-                      {doc}
+                    <option key={doc.name} value={doc.name}>
+                      {doc.name}
                     </option>
                   ))}
                 </select>
@@ -507,9 +535,9 @@ export default function App() {
                   type="number"
                   min="0"
                   step="any"
-                  value={revForm.cash}
+                  value={revForm.cash_amount}
                   onChange={(e) =>
-                    setRevForm({ ...revForm, cash: e.target.value })
+                    setRevForm({ ...revForm, cash_amount: e.target.value })
                   }
                   placeholder="0"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -524,9 +552,9 @@ export default function App() {
                   type="number"
                   min="0"
                   step="any"
-                  value={revForm.card}
+                  value={revForm.card_amount}
                   onChange={(e) =>
-                    setRevForm({ ...revForm, card: e.target.value })
+                    setRevForm({ ...revForm, card_amount: e.target.value })
                   }
                   placeholder="0"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -541,9 +569,9 @@ export default function App() {
                   type="number"
                   min="0"
                   step="any"
-                  value={revForm.units}
+                  value={revForm.unit_amount}
                   onChange={(e) =>
-                    setRevForm({ ...revForm, units: e.target.value })
+                    setRevForm({ ...revForm, unit_amount: e.target.value })
                   }
                   placeholder="0"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -558,11 +586,11 @@ export default function App() {
                   type="number"
                   min="0"
                   step="any"
-                  value={revForm.doctor_withdrawal}
+                  value={revForm.withdrawal_amount}
                   onChange={(e) =>
                     setRevForm({
                       ...revForm,
-                      doctor_withdrawal: e.target.value,
+                      withdrawal_amount: e.target.value,
                     })
                   }
                   placeholder="0"
@@ -673,11 +701,11 @@ export default function App() {
               <div className="grid grid-cols-2 gap-2">
                 <input
                   type="text"
-                  value={expenseForm.title}
+                  value={expenseForm.category}
                   onChange={(e) =>
-                    setExpenseForm({ ...expenseForm, title: e.target.value })
+                    setExpenseForm({ ...expenseForm, category: e.target.value })
                   }
-                  placeholder="بيان المصروف"
+                  placeholder="بيان / فئة المصروف"
                   className="rounded-lg border border-slate-300 px-3 py-2 text-xs"
                   required
                 />
@@ -752,18 +780,18 @@ export default function App() {
                     key={row.id}
                     className="border-b border-slate-100 hover:bg-slate-50"
                   >
-                    <td className="py-2.5 px-3">{row.date}</td>
+                    <td className="py-2.5 px-3">{row.accounting_date}</td>
                     <td className="py-2.5 px-3 font-medium">
                       {row.doctor_name}
                     </td>
-                    <td className="py-2.5 px-3">{row.cash || 0}</td>
-                    <td className="py-2.5 px-3">{row.card || 0}</td>
-                    <td className="py-2.5 px-3">{row.units || 0}</td>
+                    <td className="py-2.5 px-3">{row.cash_amount || 0}</td>
+                    <td className="py-2.5 px-3">{row.card_amount || 0}</td>
+                    <td className="py-2.5 px-3">{row.unit_amount || 0}</td>
                     <td className="py-2.5 px-3">
-                      {row.doctor_withdrawal || 0}
+                      {row.withdrawal_amount || 0}
                     </td>
                     <td className="py-2.5 px-3 text-slate-500">
-                      {row.created_by || "-"}
+                      {row.entered_by_name || "-"}
                     </td>
                     <td className="py-2.5 px-3">
                       <button
