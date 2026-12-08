@@ -6,8 +6,9 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const ADMIN_NAME = "طاهر بن عياد";
-const ADMIN_PIN = "7686";
+const DEFAULT_ADMIN_PIN = "7686";
 const DEFAULT_NURSE_PIN = "0000";
+const DEFAULT_CLINIC_RENT = 7000;
 
 const INITIAL_NURSES = [
   { name: "أمل", pin: DEFAULT_NURSE_PIN, active: true },
@@ -30,6 +31,9 @@ const INITIAL_DOCTORS = [
   { id: null, name: "تسنيم", sharePercent: 40 },
 ];
 
+const ADMIN_PIN_STORAGE_KEY = "clinic_admin_pin_v1";
+const RENT_STORAGE_KEY = "clinic_monthly_rent_v1";
+const LAB_FEES_STORAGE_KEY = "clinic_doctor_lab_fees_v1";
 const NURSES_STORAGE_KEY = "clinic_nurses_v2";
 const DELETED_NURSES_STORAGE_KEY = "clinic_deleted_nurses_v2";
 const DOCTORS_STORAGE_KEY = "clinic_doctors_v3";
@@ -42,9 +46,15 @@ const TABLES = {
   DOCTORS: "doctors",
 };
 
-function normalizeArabicName(name = "") {
+function cleanDoctorTitle(name = "") {
   return name
     .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeArabicName(name = "") {
+  return cleanDoctorTitle(name)
     .replace(/[إأآا]/g, "ا")
     .replace(/ى/g, "ي")
     .replace(/\s+/g, " ")
@@ -58,6 +68,37 @@ function isAdminUser(name = "") {
 function isRemovedDefaultDoctor(name = "") {
   const norm = normalizeArabicName(name);
   return REMOVED_DEFAULT_DOCTORS.some((x) => normalizeArabicName(x) === norm);
+}
+
+function loadAdminPin() {
+  try {
+    const saved = localStorage.getItem(ADMIN_PIN_STORAGE_KEY);
+    return saved && saved.trim().length >= 4 ? saved.trim() : DEFAULT_ADMIN_PIN;
+  } catch {
+    return DEFAULT_ADMIN_PIN;
+  }
+}
+
+function loadClinicRent() {
+  try {
+    const saved = localStorage.getItem(RENT_STORAGE_KEY);
+    if (saved === null) return DEFAULT_CLINIC_RENT;
+    const num = Number(saved);
+    return Number.isNaN(num) || num < 0 ? DEFAULT_CLINIC_RENT : num;
+  } catch {
+    return DEFAULT_CLINIC_RENT;
+  }
+}
+
+function loadLabFees() {
+  try {
+    const raw = localStorage.getItem(LAB_FEES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 
 function loadNurses() {
@@ -116,10 +157,7 @@ function loadDoctors() {
     const cleaned = parsed
       .map((d) => ({
         id: d.id || null,
-        name: (d.name || d.doctor_name || "طبيب")
-          .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
-          .replace(/\s+/g, " ")
-          .trim(),
+        name: cleanDoctorTitle(d.name || d.doctor_name || "طبيب"),
         sharePercent: Number(d.sharePercent ?? d.share_percent ?? 40) || 40,
       }))
       .filter(
@@ -155,10 +193,37 @@ function getMonthDateRange(monthPrefix) {
   return {
     start: `${monthPrefix}-01`,
     end: `${monthPrefix}-${String(lastDay).padStart(2, "0")}`,
+    lastDay,
   };
 }
 
+function isLastThreeDaysOfMonth(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  return d >= lastDay - 2;
+}
+
+function formatNumber(val) {
+  const num = Number(val) || 0;
+  return Number.isInteger(num)
+    ? num.toLocaleString("en-US")
+    : num.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
 export default function App() {
+  const [adminPin, setAdminPin] = useState(() => loadAdminPin());
+  const [clinicRent, setClinicRent] = useState(() => loadClinicRent());
+  const [rentInput, setRentInput] = useState(() => String(loadClinicRent()));
+  const [rentMessage, setRentMessage] = useState("");
+
+  const [labFeesByMonthDoctor, setLabFeesByMonthDoctor] = useState(() =>
+    loadLabFees()
+  );
+  const [labInput, setLabInput] = useState("");
+  const [labSavedMessage, setLabSavedMessage] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
+
   const [nurses, setNurses] = useState(() => loadNurses());
   const [deletedNurses, setDeletedNurses] = useState(() => loadDeletedNurses());
   const [deletedDoctors, setDeletedDoctors] = useState(() => loadDeletedDoctors());
@@ -202,6 +267,9 @@ export default function App() {
   const activeMonthPrefix = isAdmin
     ? selectedAdminMonth
     : accountingDate.slice(0, 7);
+
+  const showLastThreeDaysLabReminder =
+    isAdmin && isLastThreeDaysOfMonth(getClinicAccountingDate());
 
   const [revenues, setRevenues] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -270,6 +338,29 @@ export default function App() {
   }, [doctors, selectedDoctorReport]);
 
   useEffect(() => {
+    const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
+    const existingVal = labFeesByMonthDoctor[key];
+    setLabInput(existingVal !== undefined ? String(existingVal) : "");
+    setLabSavedMessage("");
+    setCopyMessage("");
+  }, [activeMonthPrefix, selectedDoctorReport, labFeesByMonthDoctor]);
+
+  useEffect(() => {
+    localStorage.setItem(ADMIN_PIN_STORAGE_KEY, adminPin);
+  }, [adminPin]);
+
+  useEffect(() => {
+    localStorage.setItem(RENT_STORAGE_KEY, String(clinicRent));
+  }, [clinicRent]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      LAB_FEES_STORAGE_KEY,
+      JSON.stringify(labFeesByMonthDoctor)
+    );
+  }, [labFeesByMonthDoctor]);
+
+  useEffect(() => {
     localStorage.setItem(NURSES_STORAGE_KEY, JSON.stringify(nurses));
   }, [nurses]);
 
@@ -315,10 +406,7 @@ export default function App() {
         const dbMapped = docData
           .map((d) => ({
             id: d.id || null,
-            name: (d.name || d.doctor_name || "طبيب")
-              .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
-              .replace(/\s+/g, " ")
-              .trim(),
+            name: cleanDoctorTitle(d.name || d.doctor_name || "طبيب"),
             sharePercent: Number(d.share_percent ?? d.sharePercent ?? 40) || 40,
           }))
           .filter(
@@ -435,7 +523,7 @@ export default function App() {
       return;
     }
 
-    if (cleanPin === ADMIN_PIN) {
+    if (cleanPin === adminPin) {
       if (!isAdminUser(cleanName)) {
         setLoginError(`صلاحية المدير مخصصة لـ ${ADMIN_NAME} فقط`);
         return;
@@ -497,13 +585,47 @@ export default function App() {
     localStorage.removeItem("clinic_role");
   }
 
-  function handleChangeNursePassword(e) {
+  function handleChangePassword(e) {
     e.preventDefault();
     setPasswordMessage({ type: "", text: "" });
 
     const currentPin = passwordForm.currentPin.trim();
     const newPin = passwordForm.newPin.trim();
     const confirmPin = passwordForm.confirmPin.trim();
+
+    if (newPin.length < 4) {
+      setPasswordMessage({
+        type: "error",
+        text: "يجب أن تتكون كلمة السر الجديدة من 4 أرقام أو رموز على الأقل",
+      });
+      return;
+    }
+
+    if (newPin !== confirmPin) {
+      setPasswordMessage({
+        type: "error",
+        text: "تأكيد كلمة السر الجديدة غير متطابق",
+      });
+      return;
+    }
+
+    if (isAdmin) {
+      if (currentPin !== adminPin) {
+        setPasswordMessage({
+          type: "error",
+          text: "كلمة السر الحالية للمدير غير صحيحة",
+        });
+        return;
+      }
+
+      setAdminPin(newPin);
+      setPasswordForm({ currentPin: "", newPin: "", confirmPin: "" });
+      setPasswordMessage({
+        type: "success",
+        text: "تم تحديث كلمة سر المدير بنجاح",
+      });
+      return;
+    }
 
     const targetNurse = nurses.find(
       (n) => normalizeArabicName(n.name) === normalizeArabicName(staffName)
@@ -525,26 +647,10 @@ export default function App() {
       return;
     }
 
-    if (newPin.length < 4) {
-      setPasswordMessage({
-        type: "error",
-        text: "يجب أن تتكون كلمة السر الجديدة من 4 أرقام أو رموز على الأقل",
-      });
-      return;
-    }
-
-    if (newPin === ADMIN_PIN) {
+    if (newPin === adminPin) {
       setPasswordMessage({
         type: "error",
         text: "لا يمكن استخدام رمز المدير ككلمة سر للممرضة",
-      });
-      return;
-    }
-
-    if (newPin !== confirmPin) {
-      setPasswordMessage({
-        type: "error",
-        text: "تأكيد كلمة السر الجديدة غير متطابق",
       });
       return;
     }
@@ -562,6 +668,29 @@ export default function App() {
       type: "success",
       text: "تم تحديث كلمة السر الخاصة بك بنجاح",
     });
+  }
+
+  function handleSaveClinicRent(e) {
+    e.preventDefault();
+    const val = Number(rentInput);
+    if (Number.isNaN(val) || val < 0) {
+      setRentMessage("يرجى إدخال قيمة صحيحة للإيجار");
+      return;
+    }
+    setClinicRent(val);
+    setRentMessage("تم تحديث إيجار العيادة وحساب الأرباح بنجاح");
+  }
+
+  function handleSaveDoctorLab(e) {
+    e.preventDefault();
+    const val = Number(labInput);
+    const cleanVal = Number.isNaN(val) || val < 0 ? 0 : val;
+    const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
+    setLabFeesByMonthDoctor((prev) => ({
+      ...prev,
+      [key]: cleanVal,
+    }));
+    setLabSavedMessage("تم حفظ المعمل وحساب المرتب بنجاح");
   }
 
   function handleAddNurse(e) {
@@ -645,10 +774,7 @@ export default function App() {
     e.preventDefault();
     setDoctorAdminMessage({ type: "", text: "" });
 
-    const cleanName = newDoctorForm.name
-      .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
-      .replace(/\s+/g, " ")
-      .trim();
+    const cleanName = cleanDoctorTitle(newDoctorForm.name);
     const shareVal = Number(newDoctorForm.sharePercent);
 
     if (!cleanName) return;
@@ -793,10 +919,7 @@ export default function App() {
 
   function startEditRevenue(row) {
     setEditingRevenueId(row.id);
-    const cleanDoc = (row.doctor_name || "")
-      .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
-      .replace(/\s+/g, " ")
-      .trim();
+    const cleanDoc = cleanDoctorTitle(row.doctor_name || "");
     setRevForm({
       doctor_name: cleanDoc || doctors[0]?.name || "",
       cash_amount: row.cash_amount ?? "",
@@ -937,9 +1060,14 @@ export default function App() {
   );
 
   const netClinicProfit =
-    totalMonthRevenue - doctorsShare - totalExpenses - totalNurseWithdrawals;
+    totalMonthRevenue -
+    doctorsShare -
+    totalExpenses -
+    totalNurseWithdrawals -
+    (Number(clinicRent) || 0);
 
   const selectedDoctorDetails = useMemo(() => {
+    const cleanDocName = cleanDoctorTitle(selectedDoctorReport || "");
     const docObj = doctors.find(
       (d) =>
         normalizeArabicName(d.name) === normalizeArabicName(selectedDoctorReport)
@@ -965,7 +1093,35 @@ export default function App() {
     const totalRev = cash + card;
     const shareValue = totalRev * shareRate;
 
+    const labKey = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
+    const labValue = Number(labFeesByMonthDoctor[labKey]) || 0;
+    const salary = shareValue - labValue;
+
+    let salaryCash = 0;
+    let salaryCard = 0;
+    if (totalRev > 0) {
+      salaryCash = salary * (cash / totalRev);
+      salaryCard = salary * (card / totalRev);
+    } else if (cash > 0 && card === 0) {
+      salaryCash = salary;
+    } else if (card > 0 && cash === 0) {
+      salaryCard = salary;
+    }
+
+    const messageLines = [
+      `الطبيب: ${cleanDocName || "-"}`,
+      `إجمالي الإيراد: ${formatNumber(totalRev)}`,
+      `إجمالي الكاش: ${formatNumber(cash)}`,
+      `إجمالي البطاقة: ${formatNumber(card)}`,
+      `الجهات العامة: ${formatNumber(publicEntities)}`,
+      `المعمل: ${formatNumber(labValue)}`,
+      `المرتب: ${formatNumber(salary)}`,
+      `المرتب بالكاش: ${formatNumber(salaryCash)}`,
+      `المرتب بالبطاقة: ${formatNumber(salaryCard)}`,
+    ].join("\n");
+
     return {
+      cleanDocName,
       rows,
       cash,
       card,
@@ -974,8 +1130,22 @@ export default function App() {
       totalRev,
       shareRate: shareRate * 100,
       shareValue,
+      labValue,
+      salary,
+      salaryCash,
+      salaryCard,
+      messageLines,
     };
-  }, [revenues, doctors, selectedDoctorReport]);
+  }, [revenues, doctors, selectedDoctorReport, activeMonthPrefix, labFeesByMonthDoctor]);
+
+  async function handleCopyDoctorMessage() {
+    try {
+      await navigator.clipboard.writeText(selectedDoctorDetails.messageLines);
+      setCopyMessage("تم نسخ الرسالة بنجاح");
+    } catch {
+      setCopyMessage("يمكنك تحديد النص من المربع ونسخه مباشرة");
+    }
+  }
 
   if (!role) {
     return (
@@ -1091,18 +1261,16 @@ export default function App() {
               </div>
             )}
 
-            {isNurse && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPasswordMessage({ type: "", text: "" });
-                  setIsPasswordModalOpen(true);
-                }}
-                className="text-xs bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 rounded-lg font-medium"
-              >
-                تغيير كلمة السر
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                setPasswordMessage({ type: "", text: "" });
+                setIsPasswordModalOpen(true);
+              }}
+              className="text-xs bg-teal-50 text-teal-800 hover:bg-teal-100 border border-teal-200 px-3 py-1.5 rounded-lg font-medium"
+            >
+              تغيير كلمة السر
+            </button>
 
             <button
               onClick={handleLogout}
@@ -1114,7 +1282,7 @@ export default function App() {
         </div>
       </header>
 
-      {isNurse && isPasswordModalOpen && (
+      {isPasswordModalOpen && (
         <div
           dir="rtl"
           className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
@@ -1122,7 +1290,7 @@ export default function App() {
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-900">
-                تغيير كلمة السر الخاصة بي ({staffName})
+                تغيير كلمة السر ({staffName})
               </h3>
               <button
                 type="button"
@@ -1133,7 +1301,7 @@ export default function App() {
               </button>
             </div>
 
-            <form onSubmit={handleChangeNursePassword} className="space-y-3">
+            <form onSubmit={handleChangePassword} className="space-y-3">
               <div>
                 <label className="block text-xs text-slate-600 mb-1">
                   كلمة السر الحالية
@@ -1228,6 +1396,15 @@ export default function App() {
       )}
 
       <main className="max-w-7xl mx-auto px-4 pt-6 space-y-6">
+        {showLastThreeDaysLabReminder && (
+          <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl px-4 py-3 text-xs font-semibold flex items-center justify-between">
+            <span>
+              تنبيه نهاية الشهر: نحن في الثلاثة أيام الأخيرة من الشهر، يرجى
+              إدخال قيمة المعمل لكل طبيب وحساب المرتب.
+            </span>
+          </div>
+        )}
+
         {isAdmin && (
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
@@ -1235,30 +1412,37 @@ export default function App() {
                 إجمالي إيرادات الشهر ({activeMonthPrefix})
               </p>
               <p className="text-2xl font-bold text-slate-900 mt-1">
-                {totalMonthRevenue.toLocaleString()}
+                {formatNumber(totalMonthRevenue)}
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                نقدي: {totalCash} | بطاقة: {totalCard} | جهات عامة:{" "}
-                {totalPublicEntities}
+                نقدي: {formatNumber(totalCash)} | بطاقة:{" "}
+                {formatNumber(totalCard)} | جهات عامة:{" "}
+                {formatNumber(totalPublicEntities)}
               </p>
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
               <p className="text-xs text-slate-500">نسب الأطباء</p>
               <p className="text-2xl font-bold text-sky-700 mt-1">
-                {doctorsShare.toLocaleString()}
+                {formatNumber(doctorsShare)}
               </p>
             </div>
 
             <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
               <p className="text-xs text-slate-500">
-                المصروفات + سحوبات التمريض
+                الإيجار + المصروفات + سحوبات التمريض
               </p>
               <p className="text-2xl font-bold text-amber-700 mt-1">
-                {(totalExpenses + totalNurseWithdrawals).toLocaleString()}
+                {formatNumber(
+                  (Number(clinicRent) || 0) +
+                    totalExpenses +
+                    totalNurseWithdrawals
+                )}
               </p>
               <p className="text-xs text-slate-400 mt-1">
-                مصروفات: {totalExpenses} | تمريض: {totalNurseWithdrawals}
+                إيجار: {formatNumber(clinicRent)} | مصروفات:{" "}
+                {formatNumber(totalExpenses)} | تمريض:{" "}
+                {formatNumber(totalNurseWithdrawals)}
               </p>
             </div>
 
@@ -1269,22 +1453,22 @@ export default function App() {
                   netClinicProfit >= 0 ? "text-emerald-700" : "text-rose-600"
                 }`}
               >
-                {netClinicProfit.toLocaleString()}
+                {formatNumber(netClinicProfit)}
               </p>
             </div>
           </section>
         )}
 
         {isAdmin && (
-          <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+          <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-800">
                   ملخص وتفاصيل الطبيب لشهر ({activeMonthPrefix})
                 </h2>
                 <p className="text-xs text-slate-500">
-                  اختر الشهر من الأعلى ثم اختر الطبيب لعرض ملخص وتفاصيل شهره
-                  فقط
+                  اختر الشهر من الأعلى ثم اختر الطبيب لإدخال المعمل وحساب
+                  المرتب ونسخ الرسالة
                 </p>
               </div>
 
@@ -1306,44 +1490,113 @@ export default function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">إجمالي إيراد الطبيب</p>
-                <p className="text-lg font-bold text-slate-900 mt-0.5">
-                  {selectedDoctorDetails.totalRev.toLocaleString()}
+                <p className="text-[11px] text-slate-500">إجمالي الإيراد</p>
+                <p className="text-base font-bold text-slate-900 mt-0.5">
+                  {formatNumber(selectedDoctorDetails.totalRev)}
                 </p>
               </div>
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">نقدي / بطاقة</p>
-                <p className="text-sm font-bold text-slate-800 mt-1">
-                  {selectedDoctorDetails.cash} / {selectedDoctorDetails.card}
+                <p className="text-[11px] text-slate-500">كاش / بطاقة</p>
+                <p className="text-xs font-bold text-slate-800 mt-1">
+                  {formatNumber(selectedDoctorDetails.cash)} /{" "}
+                  {formatNumber(selectedDoctorDetails.card)}
                 </p>
               </div>
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <p className="text-[11px] text-slate-500">جهات عامة</p>
-                <p className="text-lg font-bold text-indigo-700 mt-0.5">
-                  {selectedDoctorDetails.publicEntities.toLocaleString()}
-                </p>
-              </div>
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">مسحوبات الطبيب</p>
-                <p className="text-lg font-bold text-amber-700 mt-0.5">
-                  {selectedDoctorDetails.doctorWithdrawals.toLocaleString()}
+                <p className="text-base font-bold text-indigo-700 mt-0.5">
+                  {formatNumber(selectedDoctorDetails.publicEntities)}
                 </p>
               </div>
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
                 <p className="text-[11px] text-slate-500">
                   نسبة الطبيب ({selectedDoctorDetails.shareRate}%)
                 </p>
-                <p className="text-lg font-bold text-sky-700 mt-0.5">
-                  {selectedDoctorDetails.shareValue.toLocaleString()}
+                <p className="text-base font-bold text-sky-700 mt-0.5">
+                  {formatNumber(selectedDoctorDetails.shareValue)}
                 </p>
               </div>
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <p className="text-[11px] text-slate-500">عدد السجلات بالشهر</p>
-                <p className="text-lg font-bold text-emerald-700 mt-0.5">
-                  {selectedDoctorDetails.rows.length}
+                <p className="text-[11px] text-slate-500">المعمل</p>
+                <p className="text-base font-bold text-amber-700 mt-0.5">
+                  {formatNumber(selectedDoctorDetails.labValue)}
                 </p>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <p className="text-[11px] text-slate-500">المرتب</p>
+                <p className="text-base font-bold text-emerald-700 mt-0.5">
+                  {formatNumber(selectedDoctorDetails.salary)}
+                </p>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <p className="text-[11px] text-slate-500">المرتب بالكاش</p>
+                <p className="text-xs font-bold text-slate-800 mt-1">
+                  {formatNumber(selectedDoctorDetails.salaryCash)}
+                </p>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <p className="text-[11px] text-slate-500">المرتب بالبطاقة</p>
+                <p className="text-xs font-bold text-slate-800 mt-1">
+                  {formatNumber(selectedDoctorDetails.salaryCard)}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+              <form
+                onSubmit={handleSaveDoctorLab}
+                className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3"
+              >
+                <h3 className="text-xs font-bold text-slate-800">
+                  إدخال المعمل وحساب المرتب للطبيب (
+                  {selectedDoctorDetails.cleanDocName}) — {activeMonthPrefix}
+                </h3>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={labInput}
+                    onChange={(e) => setLabInput(e.target.value)}
+                    placeholder="قيمة المعمل لهذا الشهر"
+                    className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-4 py-2 rounded-lg text-xs"
+                  >
+                    حفظ المعمل وحساب المرتب
+                  </button>
+                </div>
+                {labSavedMessage && (
+                  <p className="text-xs text-emerald-700">{labSavedMessage}</p>
+                )}
+              </form>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-slate-800">
+                    رسالة الطبيب للنسخ
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={handleCopyDoctorMessage}
+                    className="text-xs bg-sky-700 hover:bg-sky-800 text-white px-3 py-1 rounded-lg font-medium"
+                  >
+                    نسخ الرسالة
+                  </button>
+                </div>
+                <textarea
+                  readOnly
+                  rows={9}
+                  value={selectedDoctorDetails.messageLines}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800"
+                />
+                {copyMessage && (
+                  <p className="text-xs text-emerald-700">{copyMessage}</p>
+                )}
               </div>
             </div>
 
@@ -1863,10 +2116,7 @@ export default function App() {
                   >
                     <td className="py-2.5 px-3">{row.accounting_date}</td>
                     <td className="py-2.5 px-3 font-medium">
-                      {(row.doctor_name || "")
-                        .replace(/^(د\.?\s*|دكتور\s*|الدكتور\s*)/i, "")
-                        .replace(/\s+/g, " ")
-                        .trim()}
+                      {cleanDoctorTitle(row.doctor_name)}
                     </td>
                     <td className="py-2.5 px-3">{row.cash_amount || 0}</td>
                     <td className="py-2.5 px-3">{row.card_amount || 0}</td>
@@ -1892,6 +2142,46 @@ export default function App() {
             </tbody>
           </table>
         </section>
+
+        {isAdmin && (
+          <section className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <form
+              onSubmit={handleSaveClinicRent}
+              className="flex flex-wrap items-end justify-between gap-4"
+            >
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-slate-800">
+                  تعديل إيجار العيادة
+                </h2>
+                <p className="text-xs text-slate-500">
+                  الإيجار الحالي: <strong>{formatNumber(clinicRent)}</strong>{" "}
+                  دينار — يتم خصمه عند احتساب صافي ربح العيادة
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={rentInput}
+                  onChange={(e) => setRentInput(e.target.value)}
+                  className="w-40 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  placeholder="7000"
+                />
+                <button
+                  type="submit"
+                  className="bg-teal-700 hover:bg-teal-800 text-white font-semibold px-4 py-2 rounded-lg text-xs transition"
+                >
+                  تعديل إيجار العيادة
+                </button>
+              </div>
+            </form>
+            {rentMessage && (
+              <p className="text-xs text-emerald-700 mt-2">{rentMessage}</p>
+            )}
+          </section>
+        )}
       </main>
     </div>
   );
