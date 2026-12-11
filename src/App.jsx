@@ -230,7 +230,9 @@ function getClinicAccountingDate(now = new Date()) {
 }
 
 function getDefaultPastDateInYear(accountingDateStr = "") {
-  const year = String(accountingDateStr || getClinicAccountingDate()).split("-")[0] || "2026";
+  const year =
+    String(accountingDateStr || getClinicAccountingDate()).split("-")[0] ||
+    "2026";
   const candidate = `${year}-01-01`;
   return candidate < accountingDateStr ? candidate : accountingDateStr;
 }
@@ -279,7 +281,10 @@ function computeDoctorCalculation({
   withdrawCard = 0,
   shareRate,
 }) {
-  const netCashAfterLab = Math.max(0, (Number(cash) || 0) - (Number(labCash) || 0));
+  const netCashAfterLab = Math.max(
+    0,
+    (Number(cash) || 0) - (Number(labCash) || 0)
+  );
   const netCardAfterLab = Math.max(
     0,
     (Number(regularCard) || 0) - (Number(labCard) || 0)
@@ -300,7 +305,8 @@ function computeDoctorCalculation({
     netCashAfterLab,
     netCardAfterLab,
     publicNetAfterClinicCut,
-    netRevenueAfterLab: netCashAfterLab + netCardAfterLab + publicNetAfterClinicCut,
+    netRevenueAfterLab:
+      netCashAfterLab + netCardAfterLab + publicNetAfterClinicCut,
     shareCash,
     shareCardFromCard,
     shareFromPublic,
@@ -397,7 +403,9 @@ function SingleDoctorAnnualChart({ year, doctorName, monthlySeries }) {
   });
 
   const linePath = points
-    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .map(
+      (p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`
+    )
     .join(" ");
 
   const areaPath =
@@ -593,7 +601,9 @@ function AnnualChartView({
   });
 
   const linePath = points
-    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .map(
+      (p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`
+    )
     .join(" ");
 
   const areaPath =
@@ -886,7 +896,9 @@ export default function App() {
   });
 
   const [deletedNurses, setDeletedNurses] = useState(() => loadDeletedNurses());
-  const [deletedDoctors, setDeletedDoctors] = useState(() => loadDeletedDoctors());
+  const [deletedDoctors, setDeletedDoctors] = useState(() =>
+    loadDeletedDoctors()
+  );
   const [doctors, setDoctors] = useState(() => loadDoctors());
   const [doctorShareEdits, setDoctorShareEdits] = useState(() => {
     const map = {};
@@ -1141,7 +1153,9 @@ export default function App() {
   }, [isNurse, staffName, activeNursesWithSalary]);
 
   useEffect(() => {
-    const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
+    const key = `${activeMonthPrefix}__${normalizeArabicName(
+      selectedDoctorReport
+    )}`;
     const entry = normalizeLabEntry(labFeesByMonthDoctor[key]);
     setLabCashInput(entry.cash > 0 ? String(entry.cash) : "");
     setLabCardInput(entry.card > 0 ? String(entry.card) : "");
@@ -1701,14 +1715,20 @@ export default function App() {
     e.preventDefault();
     const cashVal = Math.max(0, Number(labCashInput) || 0);
     const cardVal = Math.max(0, Number(labCardInput) || 0);
-    const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
+    const key = `${activeMonthPrefix}__${normalizeArabicName(
+      selectedDoctorReport
+    )}`;
     const nextLabMap = {
       ...labFeesByMonthDoctor,
       [key]: { cash: cashVal, card: cardVal },
     };
     setLabFeesByMonthDoctor(nextLabMap);
     setLabSavedMessage("تم خصم المعمل من إيراد الطبيب وحساب المرتب بنجاح");
-    await syncMonthlySettingsToSupabase(activeMonthPrefix, clinicRent, nextLabMap);
+    await syncMonthlySettingsToSupabase(
+      activeMonthPrefix,
+      clinicRent,
+      nextLabMap
+    );
   }
 
   function handleAddNurse(e) {
@@ -1755,7 +1775,12 @@ export default function App() {
 
     setNurses((prev) => [
       ...prev,
-      { name: cleanName, pin: DEFAULT_STAFF_PIN, salary: salaryVal, active: true },
+      {
+        name: cleanName,
+        pin: DEFAULT_STAFF_PIN,
+        salary: salaryVal,
+        active: true,
+      },
     ]);
     setSalaryEdits((prev) => ({
       ...prev,
@@ -2196,7 +2221,9 @@ export default function App() {
     e.preventDefault();
     if (isDoctor) return;
     const amount = Number(expenseForm.amount);
-    const selectedCategory = EXPENSE_CATEGORY_OPTIONS.includes(expenseForm.category)
+    const selectedCategory = EXPENSE_CATEGORY_OPTIONS.includes(
+      expenseForm.category
+    )
       ? expenseForm.category
       : EXPENSE_CATEGORY_OPTIONS[0];
     if (!selectedCategory || !amount || amount <= 0) return;
@@ -2481,7 +2508,9 @@ export default function App() {
     const doctorWithdrawals = withdrawCash + withdrawCard;
     const totalRev = cash + card + publicEntities;
 
-    const labKey = `${activeMonthPrefix}__${normalizeArabicName(targetDocName)}`;
+    const labKey = `${activeMonthPrefix}__${normalizeArabicName(
+      targetDocName
+    )}`;
     const labEntry = normalizeLabEntry(labFeesByMonthDoctor[labKey]);
     const labCash = labEntry.cash;
     const labCard = labEntry.card;
@@ -2537,7 +2566,13 @@ export default function App() {
 
   const selectedDoctorDetails = useMemo(
     () => buildDoctorFinancialDetails(selectedDoctorReport),
-    [revenues, doctors, selectedDoctorReport, activeMonthPrefix, labFeesByMonthDoctor]
+    [
+      revenues,
+      doctors,
+      selectedDoctorReport,
+      activeMonthPrefix,
+      labFeesByMonthDoctor,
+    ]
   );
 
   const ownDoctorDetails = useMemo(
@@ -2767,7 +2802,18 @@ export default function App() {
                         }}
                         className="w-full text-right px-4 py-2 hover:bg-red-50 text-slate-700"
                       >
-                        إضافة إيراد / أيام فائتة / مصروف / سحب
+                        إضافة إيراد ومصروف وسحب
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          setAdminTab("past_day");
+                        }}
+                        className="w-full text-right px-4 py-2 hover:bg-red-50 text-slate-700"
+                      >
+                        اليوم الفائت
                       </button>
 
                       <button
@@ -2778,7 +2824,7 @@ export default function App() {
                         }}
                         className="w-full text-right px-4 py-2 hover:bg-red-50 text-slate-700"
                       >
-                        إحصائيات الأطباء والسنوية
+                        إحصائيات الأطباء السنوية
                       </button>
                     </div>
                   )}
@@ -3315,7 +3361,18 @@ export default function App() {
                   : "text-slate-700 hover:bg-red-50"
               }`}
             >
-              إضافة إيراد / أيام فائتة / مصروف / سحب
+              إضافة إيراد ومصروف وسحب
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminTab("past_day")}
+              className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition ${
+                adminTab === "past_day"
+                  ? "bg-red-800 text-white"
+                  : "text-slate-700 hover:bg-red-50"
+              }`}
+            >
+              اليوم الفائت
             </button>
             <button
               type="button"
@@ -3326,7 +3383,7 @@ export default function App() {
                   : "text-slate-700 hover:bg-red-50"
               }`}
             >
-              إحصائيات الأطباء والسنوية
+              إحصائيات الأطباء السنوية
             </button>
             <button
               type="button"
@@ -3420,7 +3477,8 @@ export default function App() {
 
                   <div className="bg-white border border-red-100 rounded-xl p-3.5 shadow-sm">
                     <p className="text-[11px] text-slate-500">
-                      سحب الدكتور ({formatNumber(ownDoctorDetails.doctorWithdrawals)})
+                      سحب الدكتور (
+                      {formatNumber(ownDoctorDetails.doctorWithdrawals)})
                     </p>
                     <p className="text-xs font-bold text-red-800 mt-1.5">
                       كاش: {formatNumber(ownDoctorDetails.withdrawCash)} | بطاقة:{" "}
@@ -3609,6 +3667,211 @@ export default function App() {
           </section>
         )}
 
+        {isAdmin && adminTab === "past_day" && (
+          <section className="bg-white p-5 rounded-xl border border-red-100 shadow-sm max-w-3xl">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-base font-bold text-red-950">
+                  تسجيل إيراد اليوم الفائت (من أي وقت في السنة)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  اختر أي تاريخ في السنة وأي طبيب لإضافة الإيراد بأثر رجعي
+                </p>
+              </div>
+              <span className="text-xs bg-amber-50 text-amber-900 px-2.5 py-1 rounded-md border border-amber-200 font-semibold">
+                أثر رجعي لأي طبيب
+              </span>
+            </div>
+
+            <form
+              onSubmit={handleSavePastRevenue}
+              className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+            >
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  تاريخ اليوم الفائت
+                </label>
+                <input
+                  type="date"
+                  value={pastRevForm.accounting_date}
+                  onChange={(e) =>
+                    setPastRevForm({
+                      ...pastRevForm,
+                      accounting_date: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  الطبيب
+                </label>
+                <select
+                  value={pastRevForm.doctor_name}
+                  onChange={(e) =>
+                    setPastRevForm({
+                      ...pastRevForm,
+                      doctor_name: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
+                  required
+                >
+                  {doctors.map((doc) => (
+                    <option key={`past-${doc.name}`} value={doc.name}>
+                      {doc.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  نقدي (Cash)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={pastRevForm.cash_amount}
+                  onChange={(e) =>
+                    setPastRevForm({
+                      ...pastRevForm,
+                      cash_amount: e.target.value,
+                    })
+                  }
+                  placeholder="0"
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  بطاقة (Card)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={pastRevForm.card_amount}
+                  onChange={(e) =>
+                    setPastRevForm({
+                      ...pastRevForm,
+                      card_amount: e.target.value,
+                    })
+                  }
+                  placeholder="0"
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  جهات عامة
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={pastRevForm.unit_amount}
+                  onChange={(e) =>
+                    setPastRevForm({
+                      ...pastRevForm,
+                      unit_amount: e.target.value,
+                    })
+                  }
+                  placeholder="0"
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  مبلغ سحب الطبيب
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={pastRevForm.withdrawal_amount}
+                  onChange={(e) =>
+                    setPastRevForm({
+                      ...pastRevForm,
+                      withdrawal_amount: e.target.value,
+                    })
+                  }
+                  placeholder="0"
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  تفاصيل السحب (نوع السحب)
+                </label>
+                <select
+                  value={pastRevForm.withdrawal_type}
+                  onChange={(e) =>
+                    setPastRevForm({
+                      ...pastRevForm,
+                      withdrawal_type: e.target.value,
+                    })
+                  }
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
+                >
+                  {DOCTOR_WITHDRAWAL_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  ملاحظات
+                </label>
+                <input
+                  type="text"
+                  value={pastRevForm.notes}
+                  onChange={(e) =>
+                    setPastRevForm({
+                      ...pastRevForm,
+                      notes: e.target.value,
+                    })
+                  }
+                  placeholder="سبب التسجيل بأثر رجعي..."
+                  className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
+                />
+              </div>
+
+              {pastRevMessage.text && (
+                <p
+                  className={`sm:col-span-2 text-xs font-semibold ${
+                    pastRevMessage.type === "success"
+                      ? "text-emerald-700"
+                      : "text-red-700"
+                  }`}
+                >
+                  {pastRevMessage.text}
+                </p>
+              )}
+
+              <div className="sm:col-span-2">
+                <button
+                  type="submit"
+                  className="w-full bg-red-900 hover:bg-red-950 text-white font-semibold py-2.5 rounded-lg text-sm transition"
+                >
+                  حفظ إيراد اليوم الفائت
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
         {isAdmin && adminTab === "analytics" && (
           <AnnualChartView
             year={activeYear}
@@ -3678,7 +3941,9 @@ export default function App() {
               </div>
 
               <div className="bg-white p-4 rounded-xl border border-red-100 shadow-sm">
-                <p className="text-xs text-slate-500">صافي ربح العيادة التقديري</p>
+                <p className="text-xs text-slate-500">
+                  صافي ربح العيادة التقديري
+                </p>
                 <p
                   className={`text-2xl font-bold mt-1 ${
                     netClinicProfit >= 0 ? "text-teal-800" : "text-red-700"
@@ -3991,380 +4256,180 @@ export default function App() {
         )}
 
         {isAdmin && adminTab === "operations" && (
-          <section className="space-y-6">
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-              <div className="bg-white p-5 rounded-xl border border-red-100 shadow-sm">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-base font-bold text-red-950">
-                    {editingRevenueId
-                      ? "تعديل سجل إيراد الطبيب"
-                      : "إضافة إيراد يومي للطبيب"}
-                  </h2>
-                  <span className="text-xs bg-red-50 text-red-800 px-2.5 py-1 rounded-md border border-red-200">
-                    يبدأ اليوم الساعة 9:00 صباحاً
-                  </span>
-                </div>
-
-                <form
-                  onSubmit={handleSaveRevenue}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-4"
-                >
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      التاريخ المحاسبي
-                    </label>
-                    <input
-                      type="date"
-                      value={accountingDate}
-                      onChange={(e) => setAccountingDate(e.target.value)}
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      الطبيب
-                    </label>
-                    <select
-                      value={revForm.doctor_name}
-                      onChange={(e) =>
-                        setRevForm({ ...revForm, doctor_name: e.target.value })
-                      }
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
-                    >
-                      {doctors.map((doc) => (
-                        <option key={doc.name} value={doc.name}>
-                          {doc.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      نقدي (Cash)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={revForm.cash_amount}
-                      onChange={(e) =>
-                        setRevForm({ ...revForm, cash_amount: e.target.value })
-                      }
-                      placeholder="0"
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      بطاقة (Card)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={revForm.card_amount}
-                      onChange={(e) =>
-                        setRevForm({ ...revForm, card_amount: e.target.value })
-                      }
-                      placeholder="0"
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      جهات عامة
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={revForm.unit_amount}
-                      onChange={(e) =>
-                        setRevForm({ ...revForm, unit_amount: e.target.value })
-                      }
-                      placeholder="0"
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      مبلغ سحب الطبيب
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={revForm.withdrawal_amount}
-                      onChange={(e) =>
-                        setRevForm({
-                          ...revForm,
-                          withdrawal_amount: e.target.value,
-                        })
-                      }
-                      placeholder="0"
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      تفاصيل السحب (نوع السحب)
-                    </label>
-                    <select
-                      value={revForm.withdrawal_type}
-                      onChange={(e) =>
-                        setRevForm({
-                          ...revForm,
-                          withdrawal_type: e.target.value,
-                        })
-                      }
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
-                    >
-                      {DOCTOR_WITHDRAWAL_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      ملاحظات
-                    </label>
-                    <input
-                      type="text"
-                      value={revForm.notes}
-                      onChange={(e) =>
-                        setRevForm({ ...revForm, notes: e.target.value })
-                      }
-                      placeholder="اختياري..."
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2 flex gap-2">
-                    <button
-                      type="submit"
-                      className="flex-1 bg-red-800 hover:bg-red-900 text-white font-semibold py-2.5 rounded-lg text-sm transition"
-                    >
-                      {editingRevenueId ? "حفظ التعديل" : "حفظ الإيراد"}
-                    </button>
-                    {editingRevenueId && (
-                      <button
-                        type="button"
-                        onClick={cancelEditRevenue}
-                        className="px-4 bg-red-50 hover:bg-red-100 text-red-900 font-medium py-2.5 rounded-lg text-sm"
-                      >
-                        إلغاء
-                      </button>
-                    )}
-                  </div>
-                </form>
+          <section className="space-y-5">
+            <div className="bg-white p-5 rounded-xl border border-red-100 shadow-sm">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-base font-bold text-red-950">
+                  {editingRevenueId
+                    ? "تعديل سجل إيراد الطبيب"
+                    : "إضافة إيراد يومي للطبيب"}
+                </h2>
+                <span className="text-xs bg-red-50 text-red-800 px-2.5 py-1 rounded-md border border-red-200">
+                  يبدأ اليوم الساعة 9:00 صباحاً
+                </span>
               </div>
 
-              <div className="bg-white p-5 rounded-xl border border-red-100 shadow-sm">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-base font-bold text-red-950">
-                    تسجيل إيراد الأيام الفائتة (من أي وقت في السنة)
-                  </h2>
-                  <span className="text-xs bg-amber-50 text-amber-900 px-2.5 py-1 rounded-md border border-amber-200 font-semibold">
-                    أثر رجعي لأي طبيب
-                  </span>
+              <form
+                onSubmit={handleSaveRevenue}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+              >
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    التاريخ المحاسبي
+                  </label>
+                  <input
+                    type="date"
+                    value={accountingDate}
+                    onChange={(e) => setAccountingDate(e.target.value)}
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
+                  />
                 </div>
 
-                <form
-                  onSubmit={handleSavePastRevenue}
-                  className="grid grid-cols-1 sm:grid-cols-2 gap-4"
-                >
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      تاريخ اليوم الفائت
-                    </label>
-                    <input
-                      type="date"
-                      value={pastRevForm.accounting_date}
-                      onChange={(e) =>
-                        setPastRevForm({
-                          ...pastRevForm,
-                          accounting_date: e.target.value,
-                        })
-                      }
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
-                      required
-                    />
-                  </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    الطبيب
+                  </label>
+                  <select
+                    value={revForm.doctor_name}
+                    onChange={(e) =>
+                      setRevForm({ ...revForm, doctor_name: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
+                  >
+                    {doctors.map((doc) => (
+                      <option key={doc.name} value={doc.name}>
+                        {doc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      الطبيب
-                    </label>
-                    <select
-                      value={pastRevForm.doctor_name}
-                      onChange={(e) =>
-                        setPastRevForm({
-                          ...pastRevForm,
-                          doctor_name: e.target.value,
-                        })
-                      }
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
-                      required
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    نقدي (Cash)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={revForm.cash_amount}
+                    onChange={(e) =>
+                      setRevForm({ ...revForm, cash_amount: e.target.value })
+                    }
+                    placeholder="0"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    بطاقة (Card)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={revForm.card_amount}
+                    onChange={(e) =>
+                      setRevForm({ ...revForm, card_amount: e.target.value })
+                    }
+                    placeholder="0"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    جهات عامة
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={revForm.unit_amount}
+                    onChange={(e) =>
+                      setRevForm({ ...revForm, unit_amount: e.target.value })
+                    }
+                    placeholder="0"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    مبلغ سحب الطبيب
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={revForm.withdrawal_amount}
+                    onChange={(e) =>
+                      setRevForm({
+                        ...revForm,
+                        withdrawal_amount: e.target.value,
+                      })
+                    }
+                    placeholder="0"
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    تفاصيل السحب (نوع السحب)
+                  </label>
+                  <select
+                    value={revForm.withdrawal_type}
+                    onChange={(e) =>
+                      setRevForm({
+                        ...revForm,
+                        withdrawal_type: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
+                  >
+                    {DOCTOR_WITHDRAWAL_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    ملاحظات
+                  </label>
+                  <input
+                    type="text"
+                    value={revForm.notes}
+                    onChange={(e) =>
+                      setRevForm({ ...revForm, notes: e.target.value })
+                    }
+                    placeholder="اختياري..."
+                    className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 lg:col-span-4 flex gap-2">
+                  <button
+                    type="submit"
+                    className="flex-1 bg-red-800 hover:bg-red-900 text-white font-semibold py-2.5 rounded-lg text-sm transition"
+                  >
+                    {editingRevenueId ? "حفظ التعديل" : "حفظ الإيراد"}
+                  </button>
+                  {editingRevenueId && (
+                    <button
+                      type="button"
+                      onClick={cancelEditRevenue}
+                      className="px-4 bg-red-50 hover:bg-red-100 text-red-900 font-medium py-2.5 rounded-lg text-sm"
                     >
-                      {doctors.map((doc) => (
-                        <option key={`past-${doc.name}`} value={doc.name}>
-                          {doc.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      نقدي (Cash)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={pastRevForm.cash_amount}
-                      onChange={(e) =>
-                        setPastRevForm({
-                          ...pastRevForm,
-                          cash_amount: e.target.value,
-                        })
-                      }
-                      placeholder="0"
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      بطاقة (Card)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={pastRevForm.card_amount}
-                      onChange={(e) =>
-                        setPastRevForm({
-                          ...pastRevForm,
-                          card_amount: e.target.value,
-                        })
-                      }
-                      placeholder="0"
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      جهات عامة
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={pastRevForm.unit_amount}
-                      onChange={(e) =>
-                        setPastRevForm({
-                          ...pastRevForm,
-                          unit_amount: e.target.value,
-                        })
-                      }
-                      placeholder="0"
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      مبلغ سحب الطبيب
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={pastRevForm.withdrawal_amount}
-                      onChange={(e) =>
-                        setPastRevForm({
-                          ...pastRevForm,
-                          withdrawal_amount: e.target.value,
-                        })
-                      }
-                      placeholder="0"
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      تفاصيل السحب (نوع السحب)
-                    </label>
-                    <select
-                      value={pastRevForm.withdrawal_type}
-                      onChange={(e) =>
-                        setPastRevForm({
-                          ...pastRevForm,
-                          withdrawal_type: e.target.value,
-                        })
-                      }
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm bg-white focus:outline-none focus:border-red-700"
-                    >
-                      {DOCTOR_WITHDRAWAL_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">
-                      ملاحظات
-                    </label>
-                    <input
-                      type="text"
-                      value={pastRevForm.notes}
-                      onChange={(e) =>
-                        setPastRevForm({
-                          ...pastRevForm,
-                          notes: e.target.value,
-                        })
-                      }
-                      placeholder="سبب التسجيل بأثر رجعي..."
-                      className="w-full rounded-lg border border-red-200 px-3 py-2 text-sm focus:outline-none focus:border-red-700"
-                    />
-                  </div>
-
-                  {pastRevMessage.text && (
-                    <p
-                      className={`sm:col-span-2 text-xs font-semibold ${
-                        pastRevMessage.type === "success"
-                          ? "text-emerald-700"
-                          : "text-red-700"
-                      }`}
-                    >
-                      {pastRevMessage.text}
-                    </p>
+                      إلغاء
+                    </button>
                   )}
-
-                  <div className="sm:col-span-2">
-                    <button
-                      type="submit"
-                      className="w-full bg-red-900 hover:bg-red-950 text-white font-semibold py-2.5 rounded-lg text-sm transition"
-                    >
-                      حفظ إيراد اليوم الفائت
-                    </button>
-                  </div>
-                </form>
-              </div>
+                </div>
+              </form>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
