@@ -7,7 +7,7 @@ const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const ADMIN_NAME = "طاهر بن عياد";
 const DEFAULT_ADMIN_PIN = "7686";
-const DEFAULT_NURSE_PIN = "0000";
+const DEFAULT_STAFF_PIN = "0000";
 const DEFAULT_CLINIC_RENT = 7000;
 const DEFAULT_NURSE_SALARY = 0;
 
@@ -16,17 +16,13 @@ const DOCTOR_WITHDRAWAL_OPTIONS = [
   { value: "card", label: "سحب بطاقة" },
 ];
 
-const EXPENSE_CATEGORY_OPTIONS = [
-  "المواد",
-  "الصيانة",
-  "مصروفات",
-];
+const EXPENSE_CATEGORY_OPTIONS = ["المواد", "الصيانة", "مصروفات"];
 
 const INITIAL_NURSES = [
-  { name: "أمل", pin: DEFAULT_NURSE_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
-  { name: "سارة", pin: DEFAULT_NURSE_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
-  { name: "مريم", pin: DEFAULT_NURSE_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
-  { name: "نور", pin: DEFAULT_NURSE_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
+  { name: "أمل", pin: DEFAULT_STAFF_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
+  { name: "سارة", pin: DEFAULT_STAFF_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
+  { name: "مريم", pin: DEFAULT_STAFF_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
+  { name: "نور", pin: DEFAULT_STAFF_PIN, salary: DEFAULT_NURSE_SALARY, active: true },
 ];
 
 const REMOVED_DEFAULT_DOCTORS = [
@@ -36,11 +32,11 @@ const REMOVED_DEFAULT_DOCTORS = [
 ];
 
 const INITIAL_DOCTORS = [
-  { id: null, name: "طاهر بن عياد", sharePercent: 40 },
-  { id: null, name: "أحمد الساعدي", sharePercent: 40 },
-  { id: null, name: "عمر بن حاتم", sharePercent: 40 },
-  { id: null, name: "أحمد الزيات", sharePercent: 40 },
-  { id: null, name: "تسنيم", sharePercent: 40 },
+  { id: null, name: "طاهر بن عياد", sharePercent: 40, pin: DEFAULT_STAFF_PIN, active: true },
+  { id: null, name: "أحمد الساعدي", sharePercent: 40, pin: DEFAULT_STAFF_PIN, active: true },
+  { id: null, name: "عمر بن حاتم", sharePercent: 40, pin: DEFAULT_STAFF_PIN, active: true },
+  { id: null, name: "أحمد الزيات", sharePercent: 40, pin: DEFAULT_STAFF_PIN, active: true },
+  { id: null, name: "تسنيم", sharePercent: 40, pin: DEFAULT_STAFF_PIN, active: true },
 ];
 
 const DOCTOR_PALETTE = [
@@ -56,10 +52,10 @@ const DOCTOR_PALETTE = [
 
 const ADMIN_PIN_STORAGE_KEY = "clinic_admin_pin_v1";
 const RENT_STORAGE_KEY = "clinic_monthly_rent_v1";
-const LAB_FEES_STORAGE_KEY = "clinic_doctor_lab_fees_v2";
+const LAB_FEES_STORAGE_KEY = "clinic_doctor_lab_fees_v3";
 const NURSES_STORAGE_KEY = "clinic_nurses_v3";
 const DELETED_NURSES_STORAGE_KEY = "clinic_deleted_nurses_v3";
-const DOCTORS_STORAGE_KEY = "clinic_doctors_v3";
+const DOCTORS_STORAGE_KEY = "clinic_doctors_v4";
 const DELETED_DOCTORS_STORAGE_KEY = "clinic_deleted_doctors_v3";
 
 const TABLES = {
@@ -123,11 +119,10 @@ function normalizeLabEntry(entry) {
   if (entry && typeof entry === "object") {
     const cash = Number(entry.cash) || 0;
     const card = Number(entry.card) || 0;
-    const publicLab = Number(entry.publicLab ?? entry.public) || 0;
-    return { cash, card, publicLab, total: cash + card + publicLab };
+    return { cash, card, total: cash + card };
   }
   const single = Number(entry) || 0;
-  return { cash: single, card: 0, publicLab: 0, total: single };
+  return { cash: single, card: 0, total: single };
 }
 
 function loadLabFees() {
@@ -139,7 +134,7 @@ function loadLabFees() {
     const normalized = {};
     for (const [k, v] of Object.entries(parsed)) {
       const e = normalizeLabEntry(v);
-      normalized[k] = { cash: e.cash, card: e.card, publicLab: e.publicLab };
+      normalized[k] = { cash: e.cash, card: e.card };
     }
     return normalized;
   } catch {
@@ -155,7 +150,7 @@ function loadNurses() {
     if (!Array.isArray(parsed)) return INITIAL_NURSES;
     return parsed.map((n) => ({
       name: n.name,
-      pin: n.pin || DEFAULT_NURSE_PIN,
+      pin: n.pin || DEFAULT_STAFF_PIN,
       salary: Number(n.salary) || 0,
       active: n.active !== false,
     }));
@@ -206,6 +201,8 @@ function loadDoctors() {
         id: d.id || null,
         name: cleanDoctorTitle(d.name || d.doctor_name || "طبيب"),
         sharePercent: Number(d.sharePercent ?? d.share_percent ?? 40) || 40,
+        pin: d.pin || DEFAULT_STAFF_PIN,
+        active: d.active !== false,
       }))
       .filter(
         (d) =>
@@ -272,7 +269,6 @@ function computeDoctorCalculation({
   publicEntities,
   labCash = 0,
   labCard = 0,
-  labPublic = 0,
   withdrawCash = 0,
   withdrawCard = 0,
   shareRate,
@@ -283,14 +279,10 @@ function computeDoctorCalculation({
     (Number(regularCard) || 0) - (Number(labCard) || 0)
   );
   const publicNetAfterClinicCut = (Number(publicEntities) || 0) * 0.95;
-  const netPublicAfterLab = Math.max(
-    0,
-    publicNetAfterClinicCut - (Number(labPublic) || 0)
-  );
 
   const shareCash = netCashAfterLab * shareRate;
   const shareCardFromCard = netCardAfterLab * shareRate;
-  const shareFromPublic = netPublicAfterLab * shareRate;
+  const shareFromPublic = publicNetAfterClinicCut * shareRate;
   const combinedCardShare = shareCardFromCard + shareFromPublic;
   const totalShare = shareCash + combinedCardShare;
 
@@ -301,8 +293,8 @@ function computeDoctorCalculation({
   return {
     netCashAfterLab,
     netCardAfterLab,
-    netPublicAfterLab,
-    netRevenueAfterLab: netCashAfterLab + netCardAfterLab + netPublicAfterLab,
+    publicNetAfterClinicCut,
+    netRevenueAfterLab: netCashAfterLab + netCardAfterLab + publicNetAfterClinicCut,
     shareCash,
     shareCardFromCard,
     shareFromPublic,
@@ -366,6 +358,190 @@ function HamburgerIcon() {
       <line x1="3" y1="12" x2="21" y2="12" />
       <line x1="3" y1="18" x2="21" y2="18" />
     </svg>
+  );
+}
+
+function SingleDoctorAnnualChart({ year, doctorName, monthlySeries }) {
+  const maxMonthVal = Math.max(
+    1,
+    ...monthlySeries.map((m) => Number(m.value) || 0)
+  );
+  const totalYear = monthlySeries.reduce(
+    (sum, m) => sum + (Number(m.value) || 0),
+    0
+  );
+
+  const svgWidth = 720;
+  const svgHeight = 250;
+  const padLeft = 56;
+  const padRight = 20;
+  const padTop = 24;
+  const padBottom = 38;
+  const plotW = svgWidth - padLeft - padRight;
+  const plotH = svgHeight - padTop - padBottom;
+
+  const points = monthlySeries.map((item, idx) => {
+    const x =
+      monthlySeries.length > 1
+        ? padLeft + (idx / (monthlySeries.length - 1)) * plotW
+        : padLeft + plotW / 2;
+    const ratio = (Number(item.value) || 0) / maxMonthVal;
+    const y = padTop + plotH - ratio * plotH;
+    return { ...item, x, y };
+  });
+
+  const linePath = points
+    .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(" ");
+
+  const areaPath =
+    points.length > 0
+      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(
+          padTop + plotH
+        ).toFixed(1)} L ${points[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`
+      : "";
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white p-5 rounded-xl border border-red-100 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-red-950">
+              التخطيط البياني لإيرادات الطبيب ({doctorName}) — سنة {year}
+            </h3>
+            <p className="text-xs text-slate-500">
+              تطور إجمالي الإيرادات من الشهر 1 إلى الشهر 12
+            </p>
+          </div>
+          <span className="text-xs font-bold bg-red-50 text-red-800 border border-red-200 px-3 py-1.5 rounded-lg">
+            إجمالي السنة: {formatNumber(totalYear)}
+          </span>
+        </div>
+
+        <div className="w-full overflow-x-auto">
+          <svg
+            viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+            className="w-full min-w-[460px] h-64 select-none"
+            role="img"
+            aria-label="رسم بياني سنوي لإيرادات الطبيب"
+          >
+            <defs>
+              <linearGradient id="singleDocGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#b91c1c" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="#b91c1c" stopOpacity="0.02" />
+              </linearGradient>
+            </defs>
+
+            {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
+              const y = padTop + plotH - tick * plotH;
+              const val = Math.round(maxMonthVal * tick);
+              return (
+                <g key={tick}>
+                  <line
+                    x1={padLeft}
+                    y1={y}
+                    x2={svgWidth - padRight}
+                    y2={y}
+                    stroke="#fee2e2"
+                    strokeDasharray="4 4"
+                  />
+                  <text
+                    x={padLeft - 8}
+                    y={y + 4}
+                    textAnchor="end"
+                    className="fill-slate-400 text-[10px]"
+                  >
+                    {formatNumber(val)}
+                  </text>
+                </g>
+              );
+            })}
+
+            {areaPath && <path d={areaPath} fill="url(#singleDocGrad)" />}
+            {linePath && (
+              <path
+                d={linePath}
+                fill="none"
+                stroke="#b91c1c"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
+
+            {points.map((pt) => (
+              <g key={pt.monthNum}>
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r="4.5"
+                  fill="#ffffff"
+                  stroke="#b91c1c"
+                  strokeWidth="2.4"
+                />
+                {pt.value > 0 && (
+                  <text
+                    x={pt.x}
+                    y={Math.max(14, pt.y - 9)}
+                    textAnchor="middle"
+                    className="fill-red-950 text-[9px] font-bold"
+                  >
+                    {formatNumber(pt.value)}
+                  </text>
+                )}
+                <text
+                  x={pt.x}
+                  y={svgHeight - 12}
+                  textAnchor="middle"
+                  className="fill-slate-600 text-[11px] font-semibold"
+                >
+                  {pt.monthNum}
+                </text>
+              </g>
+            ))}
+          </svg>
+        </div>
+      </div>
+
+      <div className="bg-white p-5 rounded-xl border border-red-100 shadow-sm overflow-x-auto">
+        <h3 className="text-sm font-bold text-red-950 mb-3">
+          تفصيل إيراداتك الشهرية خلال سنة ({year})
+        </h3>
+        <table className="w-full text-right text-xs border-collapse min-w-[760px]">
+          <thead>
+            <tr className="border-b border-red-100 bg-red-50/60 text-red-950">
+              <th className="py-2.5 px-3 font-bold">الشهر</th>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
+                <th key={m} className="py-2.5 px-2 text-center font-bold">
+                  {m}
+                </th>
+              ))}
+              <th className="py-2.5 px-3 text-center font-bold text-red-800">
+                الإجمالي
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b border-red-50">
+              <td className="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">
+                {doctorName}
+              </td>
+              {monthlySeries.map((m) => (
+                <td
+                  key={m.monthNum}
+                  className="py-2.5 px-2 text-center text-slate-700 font-medium"
+                >
+                  {formatNumber(m.value)}
+                </td>
+              ))}
+              <td className="py-2.5 px-3 text-center font-bold text-red-800 bg-red-50/60">
+                {formatNumber(totalYear)}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -691,7 +867,6 @@ export default function App() {
   );
   const [labCashInput, setLabCashInput] = useState("");
   const [labCardInput, setLabCardInput] = useState("");
-  const [labPublicInput, setLabPublicInput] = useState("");
   const [labSavedMessage, setLabSavedMessage] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
 
@@ -707,8 +882,16 @@ export default function App() {
   const [deletedNurses, setDeletedNurses] = useState(() => loadDeletedNurses());
   const [deletedDoctors, setDeletedDoctors] = useState(() => loadDeletedDoctors());
   const [doctors, setDoctors] = useState(() => loadDoctors());
+  const [doctorShareEdits, setDoctorShareEdits] = useState(() => {
+    const map = {};
+    for (const d of loadDoctors()) {
+      map[d.name] = String(d.sharePercent ?? 40);
+    }
+    return map;
+  });
 
   const [adminTab, setAdminTab] = useState("overview");
+  const [doctorTab, setDoctorTab] = useState("summary");
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
@@ -731,6 +914,17 @@ export default function App() {
       );
       if (isDeleted || !found || found.active === false) return "";
     }
+    if (savedRole === "doctor") {
+      const currentDeletedDocs = loadDeletedDoctors();
+      const currentDocs = loadDoctors();
+      const isDeleted = currentDeletedDocs.some(
+        (dd) => normalizeArabicName(dd) === normalizeArabicName(savedStaff)
+      );
+      const foundDoc = currentDocs.find(
+        (d) => normalizeArabicName(d.name) === normalizeArabicName(savedStaff)
+      );
+      if (isDeleted || !foundDoc || foundDoc.active === false) return "";
+    }
     return savedRole;
   });
 
@@ -746,12 +940,20 @@ export default function App() {
   const [selectedAdminMonth, setSelectedAdminMonth] = useState(() =>
     getClinicAccountingDate().slice(0, 7)
   );
+  const [selectedDoctorMonth, setSelectedDoctorMonth] = useState(() =>
+    getClinicAccountingDate().slice(0, 7)
+  );
 
   const isNurse = role === "nurse";
+  const isDoctor = role === "doctor";
   const isAdmin = role === "admin" && isAdminUser(staffName);
+
   const activeMonthPrefix = isAdmin
     ? selectedAdminMonth
+    : isDoctor
+    ? selectedDoctorMonth
     : accountingDate.slice(0, 7);
+
   const displayMonthOnly = formatMonthOnly(activeMonthPrefix);
   const activeYear = String(activeMonthPrefix || "").split("-")[0] || "2026";
 
@@ -850,6 +1052,18 @@ export default function App() {
   }, [nurses]);
 
   useEffect(() => {
+    setDoctorShareEdits((prev) => {
+      const next = { ...prev };
+      for (const d of doctors) {
+        if (next[d.name] === undefined) {
+          next[d.name] = String(d.sharePercent ?? 40);
+        }
+      }
+      return next;
+    });
+  }, [doctors]);
+
+  useEffect(() => {
     if (!selectedDoctorReport && doctors.length > 0) {
       setSelectedDoctorReport(doctors[0].name);
     } else if (
@@ -907,7 +1121,6 @@ export default function App() {
     const entry = normalizeLabEntry(labFeesByMonthDoctor[key]);
     setLabCashInput(entry.cash > 0 ? String(entry.cash) : "");
     setLabCardInput(entry.card > 0 ? String(entry.card) : "");
-    setLabPublicInput(entry.publicLab > 0 ? String(entry.publicLab) : "");
     setLabSavedMessage("");
     setCopyMessage("");
   }, [activeMonthPrefix, selectedDoctorReport, labFeesByMonthDoctor]);
@@ -960,7 +1173,7 @@ export default function App() {
   useEffect(() => {
     if (!role) return;
     fetchAllData();
-  }, [role, isAdmin, staffName, activeMonthPrefix]);
+  }, [role, isAdmin, isDoctor, staffName, activeMonthPrefix]);
 
   async function syncMonthlySettingsToSupabase(
     monthKey,
@@ -976,7 +1189,6 @@ export default function App() {
           monthLabMap[docKey] = {
             cash: entry.cash,
             card: entry.card,
-            publicLab: entry.publicLab,
           };
         }
       }
@@ -1005,22 +1217,42 @@ export default function App() {
         .select("*");
 
       if (!docErr && docData && docData.length > 0) {
-        const dbMapped = docData
-          .map((d) => ({
-            id: d.id || null,
-            name: cleanDoctorTitle(d.name || d.doctor_name || "طبيب"),
-            sharePercent: Number(d.share_percent ?? d.sharePercent ?? 40) || 40,
-          }))
-          .filter(
-            (d) =>
-              d.name &&
-              !isRemovedDefaultDoctor(d.name) &&
-              !deletedDoctors.some(
-                (del) => normalizeArabicName(del) === normalizeArabicName(d.name)
-              )
-          );
-
         setDoctors((prev) => {
+          const prevMap = new Map();
+          for (const p of prev) {
+            prevMap.set(normalizeArabicName(p.name), p);
+          }
+
+          const dbMapped = docData
+            .map((d) => {
+              const cleanName = cleanDoctorTitle(
+                d.name || d.doctor_name || "طبيب"
+              );
+              const existing = prevMap.get(normalizeArabicName(cleanName));
+              return {
+                id: d.id || existing?.id || null,
+                name: cleanName,
+                sharePercent:
+                  Number(
+                    d.share_percent ??
+                      d.sharePercent ??
+                      existing?.sharePercent ??
+                      40
+                  ) || 40,
+                pin: existing?.pin || DEFAULT_STAFF_PIN,
+                active: existing?.active !== false,
+              };
+            })
+            .filter(
+              (d) =>
+                d.name &&
+                !isRemovedDefaultDoctor(d.name) &&
+                !deletedDoctors.some(
+                  (del) =>
+                    normalizeArabicName(del) === normalizeArabicName(d.name)
+                )
+            );
+
           const merged = [...dbMapped];
           for (const localDoc of prev) {
             const isDel =
@@ -1034,9 +1266,14 @@ export default function App() {
                 normalizeArabicName(m.name) === normalizeArabicName(localDoc.name)
             );
             if (!isDel && !exists) {
-              merged.push(localDoc);
+              merged.push({
+                ...localDoc,
+                pin: localDoc.pin || DEFAULT_STAFF_PIN,
+                active: localDoc.active !== false,
+              });
             }
           }
+
           if (merged.length > 0) {
             setRevForm((rf) => ({
               ...rf,
@@ -1050,7 +1287,7 @@ export default function App() {
         });
       }
 
-      if (isAdmin) {
+      if (isAdmin || isDoctor) {
         const { data: settingsRow, error: settingsErr } = await supabase
           .from(TABLES.MONTHLY_SETTINGS)
           .select("*")
@@ -1059,6 +1296,7 @@ export default function App() {
 
         if (!settingsErr && settingsRow) {
           if (
+            isAdmin &&
             settingsRow.clinic_rent !== undefined &&
             settingsRow.clinic_rent !== null
           ) {
@@ -1079,7 +1317,6 @@ export default function App() {
                 updated[`${activeMonthPrefix}__${docKey}`] = {
                   cash: entry.cash,
                   card: entry.card,
-                  publicLab: entry.publicLab,
                 };
               }
               return updated;
@@ -1098,7 +1335,7 @@ export default function App() {
         .order("accounting_date", { ascending: false })
         .order("actual_timestamp", { ascending: false });
 
-      if (!isAdmin) {
+      if (isNurse) {
         revQuery = revQuery.eq("entered_by_name", staffName.trim());
       }
 
@@ -1111,6 +1348,12 @@ export default function App() {
         );
         const filtered = isAdmin
           ? monthOnly
+          : isDoctor
+          ? monthOnly.filter(
+              (row) =>
+                normalizeArabicName(row.doctor_name || "") ===
+                normalizeArabicName(staffName)
+            )
           : monthOnly.filter(
               (row) =>
                 normalizeArabicName(row.entered_by_name || "") ===
@@ -1119,7 +1362,7 @@ export default function App() {
         setRevenues(filtered);
       }
 
-      if (isAdmin) {
+      if (isAdmin || isDoctor) {
         const yearStart = `${activeYear}-01-01`;
         const yearEnd = `${activeYear}-12-31`;
         const { data: yearRevData, error: yearRevErr } = await supabase
@@ -1129,13 +1372,22 @@ export default function App() {
           .lte("accounting_date", yearEnd);
 
         if (!yearRevErr && yearRevData) {
+          const yearOnly = yearRevData.filter((row) =>
+            String(row.accounting_date || "").startsWith(`${activeYear}-`)
+          );
           setYearRevenues(
-            yearRevData.filter((row) =>
-              String(row.accounting_date || "").startsWith(`${activeYear}-`)
-            )
+            isDoctor
+              ? yearOnly.filter(
+                  (row) =>
+                    normalizeArabicName(row.doctor_name || "") ===
+                    normalizeArabicName(staffName)
+                )
+              : yearOnly
           );
         }
+      }
 
+      if (isAdmin) {
         const { data: expData, error: expErr } = await supabase
           .from(TABLES.EXPENSES)
           .select("*")
@@ -1195,10 +1447,36 @@ export default function App() {
       return;
     }
 
-    const isDeleted = deletedNurses.some(
+    const isDeletedDoc = deletedDoctors.some(
+      (dd) => normalizeArabicName(dd) === normalizeArabicName(cleanName)
+    );
+    const matchedDoctor = !isDeletedDoc
+      ? doctors.find(
+          (d) => normalizeArabicName(d.name) === normalizeArabicName(cleanName)
+        )
+      : null;
+
+    if (matchedDoctor) {
+      if (matchedDoctor.active === false) {
+        setLoginError("تم إيقاف إذن الدخول لهذا الطبيب من قبل الإدارة");
+        return;
+      }
+      if ((matchedDoctor.pin || DEFAULT_STAFF_PIN) === cleanPin) {
+        setRole("doctor");
+        setStaffName(matchedDoctor.name);
+        setDoctorTab("summary");
+        localStorage.setItem("clinic_role", "doctor");
+        localStorage.setItem("clinic_staff", matchedDoctor.name);
+        setPinInput("");
+        setLoginError("");
+        return;
+      }
+    }
+
+    const isDeletedNurse = deletedNurses.some(
       (dn) => normalizeArabicName(dn) === normalizeArabicName(cleanName)
     );
-    if (isDeleted) {
+    if (isDeletedNurse) {
       setLoginError("تم مسح هذا الحساب ولا يمكنه تسجيل الدخول مرة أخرى");
       return;
     }
@@ -1207,28 +1485,25 @@ export default function App() {
       (n) => normalizeArabicName(n.name) === normalizeArabicName(cleanName)
     );
 
-    if (!matchedNurse) {
-      setLoginError("الاسم أو كلمة السر غير صحيحة");
-      return;
-    }
+    if (matchedNurse) {
+      if (matchedNurse.active === false) {
+        setLoginError("هذا الحساب موقوف حالياً ولا يمكنه تسجيل الدخول");
+        return;
+      }
 
-    if (matchedNurse.active === false) {
-      setLoginError("هذا الحساب موقوف حالياً ولا يمكنه تسجيل الدخول");
-      return;
-    }
-
-    if (matchedNurse.pin === cleanPin) {
-      setRole("nurse");
-      setStaffName(matchedNurse.name);
-      setNurseWithdrawalForm((prev) => ({
-        ...prev,
-        nurse_name: matchedNurse.name,
-      }));
-      localStorage.setItem("clinic_role", "nurse");
-      localStorage.setItem("clinic_staff", matchedNurse.name);
-      setPinInput("");
-      setLoginError("");
-      return;
+      if (matchedNurse.pin === cleanPin) {
+        setRole("nurse");
+        setStaffName(matchedNurse.name);
+        setNurseWithdrawalForm((prev) => ({
+          ...prev,
+          nurse_name: matchedNurse.name,
+        }));
+        localStorage.setItem("clinic_role", "nurse");
+        localStorage.setItem("clinic_staff", matchedNurse.name);
+        setPinInput("");
+        setLoginError("");
+        return;
+      }
     }
 
     setLoginError("الاسم أو كلمة السر غير صحيحة");
@@ -1284,6 +1559,51 @@ export default function App() {
       setPasswordMessage({
         type: "success",
         text: "تم تحديث كلمة سر المدير بنجاح",
+      });
+      return;
+    }
+
+    if (isDoctor) {
+      const targetDoctor = doctors.find(
+        (d) => normalizeArabicName(d.name) === normalizeArabicName(staffName)
+      );
+
+      if (!targetDoctor || targetDoctor.active === false) {
+        setPasswordMessage({
+          type: "error",
+          text: "تعذر تحديث كلمة السر لهذا الحساب",
+        });
+        return;
+      }
+
+      if ((targetDoctor.pin || DEFAULT_STAFF_PIN) !== currentPin) {
+        setPasswordMessage({
+          type: "error",
+          text: "كلمة السر الحالية غير صحيحة",
+        });
+        return;
+      }
+
+      if (newPin === adminPin) {
+        setPasswordMessage({
+          type: "error",
+          text: "لا يمكن استخدام رمز المدير ككلمة سر للطبيب",
+        });
+        return;
+      }
+
+      setDoctors((prev) =>
+        prev.map((d) =>
+          normalizeArabicName(d.name) === normalizeArabicName(staffName)
+            ? { ...d, pin: newPin }
+            : d
+        )
+      );
+
+      setPasswordForm({ currentPin: "", newPin: "", confirmPin: "" });
+      setPasswordMessage({
+        type: "success",
+        text: "تم تحديث كلمة السر الخاصة بك بنجاح",
       });
       return;
     }
@@ -1351,16 +1671,13 @@ export default function App() {
     e.preventDefault();
     const cashVal = Math.max(0, Number(labCashInput) || 0);
     const cardVal = Math.max(0, Number(labCardInput) || 0);
-    const publicVal = Math.max(0, Number(labPublicInput) || 0);
     const key = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
     const nextLabMap = {
       ...labFeesByMonthDoctor,
-      [key]: { cash: cashVal, card: cardVal, publicLab: publicVal },
+      [key]: { cash: cashVal, card: cardVal },
     };
     setLabFeesByMonthDoctor(nextLabMap);
-    setLabSavedMessage(
-      "تم خصم المعمل من إيراد الطبيب وحساب المرتب بنجاح"
-    );
+    setLabSavedMessage("تم خصم المعمل من إيراد الطبيب وحساب المرتب بنجاح");
     await syncMonthlySettingsToSupabase(activeMonthPrefix, clinicRent, nextLabMap);
   }
 
@@ -1408,7 +1725,7 @@ export default function App() {
 
     setNurses((prev) => [
       ...prev,
-      { name: cleanName, pin: DEFAULT_NURSE_PIN, salary: salaryVal, active: true },
+      { name: cleanName, pin: DEFAULT_STAFF_PIN, salary: salaryVal, active: true },
     ]);
     setSalaryEdits((prev) => ({
       ...prev,
@@ -1419,7 +1736,7 @@ export default function App() {
       type: "success",
       text: `تمت إضافة "${cleanName}" بمرتب ${formatNumber(
         salaryVal
-      )} وكلمة سر افتراضية (${DEFAULT_NURSE_PIN})`,
+      )} وكلمة سر افتراضية (${DEFAULT_STAFF_PIN})`,
     });
   }
 
@@ -1519,8 +1836,18 @@ export default function App() {
       )
     );
 
-    const newDoc = { id: null, name: cleanName, sharePercent: shareVal };
+    const newDoc = {
+      id: null,
+      name: cleanName,
+      sharePercent: shareVal,
+      pin: DEFAULT_STAFF_PIN,
+      active: true,
+    };
     setDoctors((prev) => [...prev, newDoc]);
+    setDoctorShareEdits((prev) => ({
+      ...prev,
+      [cleanName]: String(shareVal),
+    }));
     setNewDoctorForm({ name: "", sharePercent: "40" });
 
     const { error } = await supabase.from(TABLES.DOCTORS).insert([
@@ -1533,14 +1860,69 @@ export default function App() {
     if (error) {
       setDoctorAdminMessage({
         type: "success",
-        text: `تمت إضافة الطبيب "${cleanName}" (${shareVal}%) محلياً`,
+        text: `تمت إضافة الطبيب "${cleanName}" (${shareVal}%) برمز دخول (${DEFAULT_STAFF_PIN})`,
       });
     } else {
       setDoctorAdminMessage({
         type: "success",
-        text: `تمت إضافة الطبيب "${cleanName}" بنسبة ${shareVal}% بنجاح`,
+        text: `تمت إضافة الطبيب "${cleanName}" بنسبة ${shareVal}% ورمز دخول (${DEFAULT_STAFF_PIN})`,
       });
     }
+  }
+
+  async function handleUpdateDoctorShare(doctorName) {
+    setDoctorAdminMessage({ type: "", text: "" });
+    const rawVal = doctorShareEdits[doctorName];
+    const numVal = Number(rawVal);
+    if (
+      rawVal === undefined ||
+      Number.isNaN(numVal) ||
+      numVal < 0 ||
+      numVal > 100
+    ) {
+      setDoctorAdminMessage({
+        type: "error",
+        text: `يرجى إدخال نسبة صحيحة بين 0 و 100 للطبيب "${doctorName}"`,
+      });
+      return;
+    }
+
+    setDoctors((prev) =>
+      prev.map((d) =>
+        normalizeArabicName(d.name) === normalizeArabicName(doctorName)
+          ? { ...d, sharePercent: numVal }
+          : d
+      )
+    );
+    setDoctorShareEdits((prev) => ({
+      ...prev,
+      [doctorName]: String(numVal),
+    }));
+
+    await supabase
+      .from(TABLES.DOCTORS)
+      .update({ share_percent: numVal })
+      .eq("name", doctorName);
+
+    setDoctorAdminMessage({
+      type: "success",
+      text: `تم تعديل نسبة "${doctorName}" إلى ${numVal}% بنجاح`,
+    });
+  }
+
+  function handleToggleDoctorActive(doctorName) {
+    setDoctorAdminMessage({ type: "", text: "" });
+    setDoctors((prev) =>
+      prev.map((d) =>
+        normalizeArabicName(d.name) === normalizeArabicName(doctorName)
+          ? { ...d, active: d.active === false }
+          : d
+      )
+    );
+    setDoctorAdminMessage({
+      type: "success",
+      text: `تم تحديث إذن الدخول للطبيب "${doctorName}"`,
+    });
   }
 
   async function handleRemoveDoctor(doctorName) {
@@ -1573,6 +1955,7 @@ export default function App() {
 
   async function handleSaveRevenue(e) {
     e.preventDefault();
+    if (isDoctor) return;
     const effectiveDate = !isAdmin ? getClinicAccountingDate() : accountingDate;
     const matchedDoctor = doctors.find((d) => d.name === revForm.doctor_name);
     const cashVal = Math.max(0, Number(revForm.cash_amount) || 0);
@@ -1636,6 +2019,7 @@ export default function App() {
   }
 
   function startEditRevenue(row) {
+    if (isDoctor) return;
     if (isAdmin) setAdminTab("operations");
     setEditingRevenueId(row.id);
     const cleanDoc = cleanDoctorTitle(row.doctor_name || "");
@@ -1667,12 +2051,17 @@ export default function App() {
 
   async function handleSaveNurseWithdrawal(e) {
     e.preventDefault();
+    if (isDoctor) return;
     const amount = Number(nurseWithdrawalForm.amount);
     if (!amount || amount <= 0) return;
 
     const selectedNurse = isNurse
       ? staffName.trim()
-      : (nurseWithdrawalForm.nurse_name || activeNursesWithSalary[0]?.name || "").trim();
+      : (
+          nurseWithdrawalForm.nurse_name ||
+          activeNursesWithSalary[0]?.name ||
+          ""
+        ).trim();
     if (!selectedNurse) return;
 
     const effectiveDate = !isAdmin ? getClinicAccountingDate() : accountingDate;
@@ -1703,6 +2092,7 @@ export default function App() {
 
   async function handleSaveExpense(e) {
     e.preventDefault();
+    if (isDoctor) return;
     const amount = Number(expenseForm.amount);
     const selectedCategory = EXPENSE_CATEGORY_OPTIONS.includes(expenseForm.category)
       ? expenseForm.category
@@ -1752,21 +2142,18 @@ export default function App() {
   const labTotalsForMonth = useMemo(() => {
     let cashSum = 0;
     let cardSum = 0;
-    let publicSum = 0;
     for (const [compoundKey, val] of Object.entries(labFeesByMonthDoctor)) {
       const [mPrefix] = compoundKey.split("__");
       if (mPrefix === activeMonthPrefix) {
         const e = normalizeLabEntry(val);
         cashSum += e.cash;
         cardSum += e.card;
-        publicSum += e.publicLab;
       }
     }
     return {
       cash: cashSum,
       card: cardSum,
-      publicLab: publicSum,
-      total: cashSum + cardSum + publicSum,
+      total: cashSum + cardSum,
     };
   }, [labFeesByMonthDoctor, activeMonthPrefix]);
 
@@ -1831,7 +2218,6 @@ export default function App() {
         publicEntities: docStats.publicEntities,
         labCash: labEntry.cash,
         labCard: labEntry.card,
-        labPublic: labEntry.publicLab,
         withdrawCash: docStats.withdrawCash,
         withdrawCard: docStats.withdrawCard,
         shareRate: rate,
@@ -1939,18 +2325,35 @@ export default function App() {
     };
   }, [yearRevenues, revenues, doctors, activeYear, chartDoctorFilter]);
 
-  const selectedDoctorDetails = useMemo(() => {
-    const cleanDocName = cleanDoctorTitle(selectedDoctorReport || "");
+  const ownDoctorMonthlySeries = useMemo(() => {
+    const myKey = normalizeArabicName(staffName);
+    const months = Array(12).fill(0);
+    for (const row of yearRevenues) {
+      const dateStr = String(row.accounting_date || "");
+      if (!dateStr.startsWith(`${activeYear}-`)) continue;
+      if (normalizeArabicName(row.doctor_name || "") !== myKey) continue;
+      const monthIdx = Number(dateStr.split("-")[1]) - 1;
+      if (monthIdx >= 0 && monthIdx <= 11) {
+        months[monthIdx] += computeRowTotalRevenue(row);
+      }
+    }
+    return months.map((value, idx) => ({
+      monthNum: idx + 1,
+      value,
+    }));
+  }, [yearRevenues, staffName, activeYear]);
+
+  function buildDoctorFinancialDetails(targetDocName) {
+    const cleanDocName = cleanDoctorTitle(targetDocName || "");
     const docObj = doctors.find(
-      (d) =>
-        normalizeArabicName(d.name) === normalizeArabicName(selectedDoctorReport)
+      (d) => normalizeArabicName(d.name) === normalizeArabicName(targetDocName)
     );
     const shareRate = (Number(docObj?.sharePercent ?? 40) || 40) / 100;
 
     const rows = revenues.filter(
       (r) =>
         normalizeArabicName(r.doctor_name || "") ===
-        normalizeArabicName(selectedDoctorReport)
+        normalizeArabicName(targetDocName)
     );
 
     const cash = rows.reduce((sum, r) => sum + (Number(r.cash_amount) || 0), 0);
@@ -1976,11 +2379,10 @@ export default function App() {
     const doctorWithdrawals = withdrawCash + withdrawCard;
     const totalRev = cash + card + publicEntities;
 
-    const labKey = `${activeMonthPrefix}__${normalizeArabicName(selectedDoctorReport)}`;
+    const labKey = `${activeMonthPrefix}__${normalizeArabicName(targetDocName)}`;
     const labEntry = normalizeLabEntry(labFeesByMonthDoctor[labKey]);
     const labCash = labEntry.cash;
     const labCard = labEntry.card;
-    const labPublic = labEntry.publicLab;
 
     const calc = computeDoctorCalculation({
       cash,
@@ -1988,7 +2390,6 @@ export default function App() {
       publicEntities,
       labCash,
       labCard,
-      labPublic,
       withdrawCash,
       withdrawCard,
       shareRate,
@@ -2002,7 +2403,6 @@ export default function App() {
       `الجهات العامة: ${formatNumber(publicEntities)}`,
       `المعمل بالكاش: ${formatNumber(labCash)}`,
       `المعمل بالبطاقة: ${formatNumber(labCard)}`,
-      `المعمل للجهات العامة: ${formatNumber(labPublic)}`,
       `إيراد الطبيب بعد المعمل: ${formatNumber(calc.netRevenueAfterLab)}`,
       `سحب الدكتور: ${formatNumber(doctorWithdrawals)}`,
       `إجمالي المرتب: ${formatNumber(calc.salary)}`,
@@ -2016,6 +2416,8 @@ export default function App() {
       cash,
       card,
       publicEntities,
+      withdrawCash,
+      withdrawCard,
       doctorWithdrawals,
       totalRev,
       netRevenueAfterLab: calc.netRevenueAfterLab,
@@ -2023,13 +2425,23 @@ export default function App() {
       shareValue: calc.totalShare,
       labCash,
       labCard,
-      labPublic,
+      labTotal: labCash + labCard,
       salary: calc.salary,
       salaryCash: calc.salaryCash,
       salaryCard: calc.salaryCard,
       messageLines,
     };
-  }, [revenues, doctors, selectedDoctorReport, activeMonthPrefix, labFeesByMonthDoctor]);
+  }
+
+  const selectedDoctorDetails = useMemo(
+    () => buildDoctorFinancialDetails(selectedDoctorReport),
+    [revenues, doctors, selectedDoctorReport, activeMonthPrefix, labFeesByMonthDoctor]
+  );
+
+  const ownDoctorDetails = useMemo(
+    () => buildDoctorFinancialDetails(staffName),
+    [revenues, doctors, staffName, activeMonthPrefix, labFeesByMonthDoctor]
+  );
 
   async function handleCopyDoctorMessage() {
     try {
@@ -2065,7 +2477,7 @@ export default function App() {
 
           <div>
             <label className="block text-sm font-medium text-red-950 mb-1">
-              اسم المستخدم
+              اسم المستخدم (الإدارة / الطبيب / التمريض)
             </label>
             <input
               type="text"
@@ -2078,10 +2490,15 @@ export default function App() {
             />
             <datalist id="clinic-users-list">
               <option value={ADMIN_NAME} />
+              {doctors
+                .filter((d) => d.active !== false)
+                .map((d) => (
+                  <option key={`doc-${d.name}`} value={d.name} />
+                ))}
               {nurses
                 .filter((n) => n.active !== false)
                 .map((n) => (
-                  <option key={n.name} value={n.name} />
+                  <option key={`nurse-${n.name}`} value={n.name} />
                 ))}
             </datalist>
           </div>
@@ -2129,7 +2546,13 @@ export default function App() {
                 نظام إدارة عيادة الأسنان
               </h1>
               <p className="text-red-900 font-semibold">
-                {staffName} ({isAdmin ? "صلاحية الإدارة" : "صلاحية التمريض"})
+                {staffName} (
+                {isAdmin
+                  ? "صلاحية الإدارة"
+                  : isDoctor
+                  ? "صلاحية الطبيب"
+                  : "صلاحية التمريض"}
+                )
               </p>
               <p className="text-slate-600 whitespace-nowrap">
                 التاريخ المحاسبي: <strong>{accountingDate}</strong>
@@ -2262,6 +2685,40 @@ export default function App() {
                 <button
                   onClick={handleLogout}
                   className="w-full text-xs bg-red-50 hover:bg-red-100 text-red-800 border border-red-200 px-3 py-1.5 rounded-lg font-semibold transition"
+                >
+                  تسجيل خروج
+                </button>
+              </div>
+            </div>
+          ) : isDoctor ? (
+            <div className="pt-2 border-t border-red-100 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 bg-red-50/70 border border-red-200 rounded-lg px-2.5 py-1.5 shrink-0">
+                <label className="text-xs font-semibold text-red-900">
+                  الشهر:
+                </label>
+                <input
+                  type="month"
+                  value={selectedDoctorMonth}
+                  onChange={(e) => setSelectedDoctorMonth(e.target.value)}
+                  className="bg-transparent text-xs font-bold text-red-950 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPasswordMessage({ type: "", text: "" });
+                    setIsPasswordModalOpen(true);
+                  }}
+                  className="text-xs bg-red-800 text-white hover:bg-red-900 px-3 py-1.5 rounded-lg font-medium"
+                >
+                  تغيير كلمة السر
+                </button>
+
+                <button
+                  onClick={handleLogout}
+                  className="text-xs bg-red-50 text-red-800 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded-lg font-medium"
                 >
                   تسجيل خروج
                 </button>
@@ -2599,7 +3056,7 @@ export default function App() {
 
               <div className="space-y-3">
                 <h4 className="text-sm font-bold text-red-950">
-                  الأطباء (إضافة / حذف)
+                  الأطباء (إضافة / تعديل النسبة / إيقاف الدخول / حذف)
                 </h4>
                 <form onSubmit={handleAddDoctor} className="flex gap-2">
                   <input
@@ -2611,7 +3068,7 @@ export default function App() {
                         name: e.target.value,
                       })
                     }
-                    placeholder="اسم الطبيب الجديد"
+                    placeholder="اسم الطبيب الجديد (الرمز: 0000)"
                     className="flex-1 rounded-lg border border-red-200 px-3 py-2 text-xs"
                     required
                   />
@@ -2655,21 +3112,66 @@ export default function App() {
                   {doctors.map((d) => (
                     <div
                       key={d.name}
-                      className="flex items-center justify-between bg-[#fdf8f8] border border-red-100 rounded-lg px-3 py-2 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 bg-[#fdf8f8] border border-red-100 rounded-lg px-3 py-2 text-xs"
                     >
-                      <div>
-                        <span className="font-semibold">{d.name}</span>{" "}
-                        <span className="text-[11px] text-red-800">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold">{d.name}</span>
+                        <span className="text-[11px] text-red-800 font-medium">
                           ({d.sharePercent ?? 40}%)
                         </span>
+                        <span
+                          className={`text-[11px] px-1.5 py-0.5 rounded ${
+                            d.active !== false
+                              ? "bg-teal-50 text-teal-800 border border-teal-200"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {d.active !== false ? "نشط" : "موقوف"}
+                        </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveDoctor(d.name)}
-                        className="text-red-600 hover:underline text-[11px]"
-                      >
-                        حذف
-                      </button>
+
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="any"
+                          value={
+                            doctorShareEdits[d.name] !== undefined
+                              ? doctorShareEdits[d.name]
+                              : String(d.sharePercent ?? 40)
+                          }
+                          onChange={(e) =>
+                            setDoctorShareEdits((prev) => ({
+                              ...prev,
+                              [d.name]: e.target.value,
+                            }))
+                          }
+                          className="w-16 rounded border border-red-200 px-1.5 py-0.5 text-[11px] text-center bg-white"
+                          title="نسبة الطبيب (%)"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateDoctorShare(d.name)}
+                          className="text-red-800 hover:underline text-[11px] font-medium"
+                        >
+                          حفظ
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDoctorActive(d.name)}
+                          className="text-amber-700 hover:underline text-[11px]"
+                        >
+                          {d.active !== false ? "إيقاف" : "تفعيل"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDoctor(d.name)}
+                          className="text-red-600 hover:underline text-[11px]"
+                        >
+                          حذف
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -2736,6 +3238,210 @@ export default function App() {
               مصاريف الشهر
             </button>
           </div>
+        )}
+
+        {isDoctor && (
+          <>
+            <div className="flex flex-nowrap items-center gap-2 bg-white p-1.5 rounded-xl border border-red-100 w-full sm:w-fit overflow-x-auto shadow-sm">
+              <button
+                type="button"
+                onClick={() => setDoctorTab("summary")}
+                className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition ${
+                  doctorTab === "summary"
+                    ? "bg-red-800 text-white"
+                    : "text-slate-700 hover:bg-red-50"
+                }`}
+              >
+                ملخص الشهر وسجل الإيرادات
+              </button>
+              <button
+                type="button"
+                onClick={() => setDoctorTab("analytics")}
+                className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition ${
+                  doctorTab === "analytics"
+                    ? "bg-red-800 text-white"
+                    : "text-slate-700 hover:bg-red-50"
+                }`}
+              >
+                التخطيط البياني السنوي ({activeYear})
+              </button>
+            </div>
+
+            {doctorTab === "analytics" ? (
+              <SingleDoctorAnnualChart
+                year={activeYear}
+                doctorName={cleanDoctorTitle(staffName)}
+                monthlySeries={ownDoctorMonthlySeries}
+              />
+            ) : (
+              <>
+                <section className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+                  <div className="bg-white border border-red-100 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] text-slate-500">
+                      إيراد الشهر ({displayMonthOnly})
+                    </p>
+                    <p className="text-lg font-bold text-red-950 mt-1">
+                      {formatNumber(ownDoctorDetails.totalRev)}
+                    </p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      كاش: {formatNumber(ownDoctorDetails.cash)} | بطاقة:{" "}
+                      {formatNumber(ownDoctorDetails.card)}
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-red-100 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] text-slate-500">الجهات العامة</p>
+                    <p className="text-lg font-bold text-red-800 mt-1">
+                      {formatNumber(ownDoctorDetails.publicEntities)}
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-red-100 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] text-slate-500">المعمل</p>
+                    <p className="text-lg font-bold text-amber-800 mt-1">
+                      {formatNumber(ownDoctorDetails.labTotal)}
+                    </p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      كاش: {formatNumber(ownDoctorDetails.labCash)} | بطاقة:{" "}
+                      {formatNumber(ownDoctorDetails.labCard)}
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-red-100 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] text-slate-500">
+                      الصافي بعد المعمل
+                    </p>
+                    <p className="text-lg font-bold text-slate-800 mt-1">
+                      {formatNumber(ownDoctorDetails.netRevenueAfterLab)}
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-red-100 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] text-slate-500">
+                      سحب الدكتور ({formatNumber(ownDoctorDetails.doctorWithdrawals)})
+                    </p>
+                    <p className="text-xs font-bold text-red-800 mt-1.5">
+                      كاش: {formatNumber(ownDoctorDetails.withdrawCash)} | بطاقة:{" "}
+                      {formatNumber(ownDoctorDetails.withdrawCard)}
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-red-100 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] text-slate-500">
+                      إجمالي الراتب ({ownDoctorDetails.shareRate}%)
+                    </p>
+                    <p className="text-lg font-bold text-teal-800 mt-1">
+                      {formatNumber(ownDoctorDetails.salary)}
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-red-100 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] text-slate-500">الراتب بالكاش</p>
+                    <p className="text-lg font-bold text-slate-800 mt-1">
+                      {formatNumber(ownDoctorDetails.salaryCash)}
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-red-100 rounded-xl p-3.5 shadow-sm">
+                    <p className="text-[11px] text-slate-500">
+                      الراتب بالبطاقة
+                    </p>
+                    <p className="text-lg font-bold text-slate-800 mt-1">
+                      {formatNumber(ownDoctorDetails.salaryCard)}
+                    </p>
+                  </div>
+                </section>
+
+                <section className="bg-white p-5 rounded-xl border border-red-100 shadow-sm overflow-x-auto">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                      <h2 className="text-base font-bold text-red-950">
+                        سجل إيرادات الطبيب ({cleanDoctorTitle(staffName)}) — الشهر{" "}
+                        {displayMonthOnly}
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        مراجعة يومية شاملة لكافة الإيرادات والسحوبات المسجلة من
+                        جميع الممرضات (للمراجعة فقط)
+                      </p>
+                    </div>
+                    {loading && (
+                      <span className="text-xs text-slate-400">
+                        جاري التحديث...
+                      </span>
+                    )}
+                  </div>
+
+                  <table className="w-full text-right text-sm border-collapse min-w-[780px]">
+                    <thead>
+                      <tr className="border-b border-red-100 text-slate-600 text-xs bg-red-50/40">
+                        <th className="py-2.5 px-3">التاريخ</th>
+                        <th className="py-2.5 px-3">نقدي (كاش)</th>
+                        <th className="py-2.5 px-3">بطاقة</th>
+                        <th className="py-2.5 px-3">جهات عامة</th>
+                        <th className="py-2.5 px-3">الإجمالي اليومي</th>
+                        <th className="py-2.5 px-3">السحوبات</th>
+                        <th className="py-2.5 px-3">ملاحظات</th>
+                        <th className="py-2.5 px-3">قام بالإدخال</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ownDoctorDetails.rows.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={8}
+                            className="text-center py-6 text-slate-400 text-xs"
+                          >
+                            لا توجد إيرادات مسجلة لك في هذا الشهر بعد.
+                          </td>
+                        </tr>
+                      ) : (
+                        ownDoctorDetails.rows.map((row) => {
+                          const rowSum = computeRowTotalRevenue(row);
+                          return (
+                            <tr
+                              key={row.id}
+                              className="border-b border-red-50 hover:bg-red-50/30"
+                            >
+                              <td className="py-2.5 px-3 font-medium">
+                                {row.accounting_date}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                {formatNumber(row.cash_amount || 0)}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                {formatNumber(row.card_amount || 0)}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                {formatNumber(row.unit_amount || 0)}
+                              </td>
+                              <td className="py-2.5 px-3 font-bold text-red-950">
+                                {formatNumber(rowSum)}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                {(Number(row.withdrawal_amount) || 0) > 0
+                                  ? `${formatNumber(
+                                      row.withdrawal_amount
+                                    )} (${getWithdrawalTypeLabel(
+                                      row.withdrawal_type
+                                    )})`
+                                  : "0"}
+                              </td>
+                              <td className="py-2.5 px-3 text-slate-600">
+                                {row.notes || "-"}
+                              </td>
+                              <td className="py-2.5 px-3 font-semibold text-red-900">
+                                {row.entered_by_name || "-"}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </section>
+              </>
+            )}
+          </>
         )}
 
         {isAdmin && adminTab === "expenses" && (
@@ -2835,7 +3541,8 @@ export default function App() {
                   {formatNumber(totalDoctorsSalaries)}
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
-                  يُخصم المعمل من الإيراد ثم تُضاف الجهات العامة إلى البطاقة في الراتب
+                  يُخصم المعمل من الإيراد ثم تُضاف الجهات العامة إلى البطاقة في
+                  الراتب
                 </p>
               </div>
 
@@ -2846,8 +3553,7 @@ export default function App() {
                 </p>
                 <p className="text-xs text-slate-400 mt-1">
                   كاش: {formatNumber(labTotalsForMonth.cash)} | بطاقة:{" "}
-                  {formatNumber(labTotalsForMonth.card)} | جهات عامة:{" "}
-                  {formatNumber(labTotalsForMonth.publicLab)}
+                  {formatNumber(labTotalsForMonth.card)}
                 </p>
               </div>
 
@@ -2988,7 +3694,7 @@ export default function App() {
                     {selectedDoctorDetails.cleanDocName}) — الشهر{" "}
                     {displayMonthOnly}
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[11px] text-slate-600 mb-1">
                         المعمل بالكاش
@@ -3013,20 +3719,6 @@ export default function App() {
                         step="any"
                         value={labCardInput}
                         onChange={(e) => setLabCardInput(e.target.value)}
-                        placeholder="0"
-                        className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] text-slate-600 mb-1">
-                        المعمل للجهات العامة
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        value={labPublicInput}
-                        onChange={(e) => setLabPublicInput(e.target.value)}
                         placeholder="0"
                         className="w-full rounded-lg border border-red-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-red-700"
                       />
@@ -3058,7 +3750,7 @@ export default function App() {
                   </div>
                   <textarea
                     readOnly
-                    rows={13}
+                    rows={12}
                     value={selectedDoctorDetails.messageLines}
                     className="w-full rounded-lg border border-red-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800"
                   />
@@ -3103,7 +3795,9 @@ export default function App() {
                           <td className="py-2 px-3">{r.unit_amount || 0}</td>
                           <td className="py-2 px-3">
                             {(Number(r.withdrawal_amount) || 0) > 0
-                              ? `${formatNumber(r.withdrawal_amount)} (${getWithdrawalTypeLabel(r.withdrawal_type)})`
+                              ? `${formatNumber(
+                                  r.withdrawal_amount
+                                )} (${getWithdrawalTypeLabel(r.withdrawal_type)})`
                               : "0"}
                           </td>
                           <td className="py-2 px-3">{r.notes || "-"}</td>
@@ -3168,7 +3862,9 @@ export default function App() {
                         <td className="py-2.5 px-3">{row.unit_amount || 0}</td>
                         <td className="py-2.5 px-3">
                           {(Number(row.withdrawal_amount) || 0) > 0
-                            ? `${formatNumber(row.withdrawal_amount)} (${getWithdrawalTypeLabel(row.withdrawal_type)})`
+                            ? `${formatNumber(
+                                row.withdrawal_amount
+                              )} (${getWithdrawalTypeLabel(r.withdrawal_type)})`
                             : "0"}
                         </td>
                         <td className="py-2.5 px-3 text-slate-500">
@@ -3749,10 +4445,7 @@ export default function App() {
                       step="any"
                       value={expenseForm.amount}
                       onChange={(e) =>
-                        setExpenseForm({
-                          ...expenseForm,
-                          amount: e.target.value,
-                        })
+                        setExpenseForm({ ...expenseForm, amount: e.target.value })
                       }
                       placeholder="المبلغ"
                       className="rounded-lg border border-red-200 px-3 py-2 text-xs"
@@ -3828,7 +4521,9 @@ export default function App() {
                         <td className="py-2.5 px-3">{row.unit_amount || 0}</td>
                         <td className="py-2.5 px-3">
                           {(Number(row.withdrawal_amount) || 0) > 0
-                            ? `${formatNumber(row.withdrawal_amount)} (${getWithdrawalTypeLabel(row.withdrawal_type)})`
+                            ? `${formatNumber(
+                                row.withdrawal_amount
+                              )} (${getWithdrawalTypeLabel(row.withdrawal_type)})`
                             : "0"}
                         </td>
                         <td className="py-2.5 px-3 text-slate-500">
